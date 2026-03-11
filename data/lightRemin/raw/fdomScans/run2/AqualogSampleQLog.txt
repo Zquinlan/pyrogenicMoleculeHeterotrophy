@@ -1,0 +1,80 @@
+###########################################################################################
+Log File: C:\Users\Public\Documents\Aqualog\Data\Quinlan\PyroLRP\run2\AqualogSampleQLog.txt
+Date: Tuesday, March 10, 2026
+Time: 12:18:42 PM
+###########################################################################################
+[2026-03-10 12-18-42] 
+Aqualog Sample Q Experimental Parameters:
+[Aqualog Sample Q File] C:\Users\Public\Documents\Aqualog\Data\Quinlan\PyroLRP\run2\AqualogSampleQ.aqu
+[Aqualog Experiment File] C:\Users\Public\Documents\Aqualog\Data\Quinlan\PyroLRP\run1\DfltAqualogSampleQ.xml
+[Output Destination Folder] C:\Users\Public\Documents\Aqualog\Data\Quinlan\PyroLRP\run2\
+
+Output File Names:
+[Blank Group Prefix] Group
+[Blank File Base] Blank
+[Sample Prefix] Sample
+
+Blank & Sample Setup:
+[Blank Group Count] 4
+[Blank Group Start] 1
+[Samples Per Blank] 8
+[Blank Group Start] 1
+[Total Number of Blanks & Samples] 36
+
+Post Prossessing Options:
+
+Export Options:
+ASCII = True
+ABS = True
+BEM = True
+SEM = True
+
+Delay Options:
+Single Cell Kinetics = False
+Delay Before First Blank = 0 Seconds
+Delay Between Each Experiment = 0 Seconds
+
+Starting (Run/Resume) Position:
+[Blank Start Index] 0
+[Sample Start Index] 0
+################################################################################
+[2026-03-10 12-18-42] STARTING Aqualog SampleQ Execution
+[2026-03-10 12-19-17] Experiment 01 of 36 [Blank 000, Sample 0000] [Files: Group001Blank*] Start Done
+[2026-03-10 12-23-17] Experiment 02 of 36 [Blank 000, Sample 0001] [Files: Group001Sample0001*] Start Done
+[2026-03-10 12-27-44] Experiment 03 of 36 [Blank 000, Sample 0002] [Files: Group001Sample0002*] Start Done
+[2026-03-10 12-31-45] Experiment 04 of 36 [Blank 000, Sample 0003] [Files: Group001Sample0003*] Start Done
+[2026-03-10 12-36-05] Experiment 05 of 36 [Blank 000, Sample 0004] [Files: Group001Sample0004*] Start Done
+[2026-03-10 12-40-12] Experiment 06 of 36 [Blank 000, Sample 0005] [Files: Group001Sample0005*] Start Done
+[2026-03-10 12-44-50] Experiment 07 of 36 [Blank 000, Sample 0006] [Files: Group001Sample0006*] Start Done
+[2026-03-10 12-48-56] Experiment 08 of 36 [Blank 000, Sample 0007] [Files: Group001Sample0007*] Start Done
+[2026-03-10 12-53-25] Experiment 09 of 36 [Blank 000, Sample 0008] [Files: Group001Sample0008*] Start Done
+[2026-03-10 12-57-32] Experiment 10 of 36 [Blank 001, Sample 0000] [Files: Group002Blank*] Start Done
+[2026-03-10 13-02-31] Experiment 11 of 36 [Blank 001, Sample 0001] [Files: Group002Sample0001*] Start Done
+[2026-03-10 13-06-32] Experiment 12 of 36 [Blank 001, Sample 0002] [Files: Group002Sample0002*] Start Done
+[2026-03-10 14-50-59] Experiment 13 of 36 [Blank 001, Sample 0003] [Files: Group002Sample0003*] Start Done
+[2026-03-10 14-55-00] Experiment 14 of 36 [Blank 001, Sample 0004] [Files: Group002Sample0004*] Start
+[2026-03-10 14-59-01] ##### WARNING: CCD SATURATION OCCURRED ##### Done
+[2026-03-10 14-59-18] Experiment 15 of 36 [Blank 001, Sample 0005] [Files: Group002Sample0005*] Start
+[2026-03-10 15-03-24] ##### WARNING: CCD SATURATION OCCURRED ##### Done
+[2026-03-10 15-03-25] Experiment 16 of 36 [Blank 001, Sample 0006] [Files: Group002Sample0006*] Start
+[2026-03-10 15-07-30] ##### WARNING: CCD SATURATION OCCURRED ##### Done
+[2026-03-10 15-07-51] Experiment 17 of 36 [Blank 001, Sample 0007] [Files: Group002Sample0007*] Start
+[2026-03-10 15-11-57] ##### WARNING: CCD SATURATION OCCURRED ##### Done
+[2026-03-10 15-11-57] Experiment 18 of 36 [Blank 001, Sample 0008] [Files: Group002Sample0008*] Start Done
+[2026-03-10 15-16-31] Experiment 19 of 36 [Blank 002, Sample 0000] [Files: Group003Blank*] Start Done
+[2026-03-10 15-20-29] Experiment 20 of 36 [Blank 002, Sample 0001] [Files: Group003Sample0001*] Start Done
+[2026-03-10 15-24-46] Experiment 21 of 36 [Blank 002, Sample 0002] [Files: Group003Sample0002*] Start Done
+[2026-03-10 15-28-47] Experiment 22 of 36 [Blank 002, Sample 0003] [Files: Group003Sample0003*] Start Done
+[2026-03-10 15-33-13] Experiment 23 of 36 [Blank 002, Sample 0004] [Files: Group003Sample0004*] Start Done
+[2026-03-10 15-37-19] Experiment 24 of 36 [Blank 002, Sample 0005] [Files: Group003Sample0005*] Start Done
+[2026-03-10 15-41-52] Experiment 25 of 36 [Blank 002, Sample 0006] [Files: Group003Sample0006*] Start Done
+[2026-03-10 15-45-58] Experiment 26 of 36 [Blank 002, Sample 0007] [Files: Group003Sample0007*] Start Done
+[2026-03-10 16-09-59] Experiment 27 of 36 [Blank 002, Sample 0008] [Files: Group003Sample0008*] Start Done
+[2026-03-10 16-14-05] Experiment 28 of 36 [Blank 003, Sample 0000] [Files: Group004Blank*] Start Done
+[2026-03-10 16-19-12] Experiment 29 of 36 [Blank 003, Sample 0001] [Files: Group004Sample0001*] Start Done
+[2026-03-10 16-23-13] Experiment 30 of 36 [Blank 003, Sample 0002] [Files: Group004Sample0002*] Start Done
+[2026-03-10 16-27-39] Experiment 31 of 36 [Blank 003, Sample 0003] [Files: Group004Sample0003*] Start Done
+[2026-03-10 16-31-40] Experiment 32 of 36 [Blank 003, Sample 0004] [Files: Group004Sample0004*] Start Done
+[2026-03-10 16-37-05] Experiment 33 of 36 [Blank 003, Sample 0005] [Files: Group004Sample0005*] Start Done
+[2026-03-10 16-41-06] Experiment 34 of 36 [Blank 003, Sample 0006] [Files: Group004Sample0006*] Start Done
+[2026-03-10 16-47-07] USER CANCELED Aqualog SampleQ Execution
