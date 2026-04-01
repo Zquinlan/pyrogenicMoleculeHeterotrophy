@@ -36,3 +36,12 @@ All raw data is in the subdirectory data/raw/
 ### raw -- Some additional dataframes are not identified in the list below. They were not helpful to us but we are leaving them in here in case others could utilize them
 
 
+## Updating the submodule
+- If this is a fresh clone run
+```
+git submodule --init
+```
+- If you want to update the submodule
+```
+git submodule update
+```
