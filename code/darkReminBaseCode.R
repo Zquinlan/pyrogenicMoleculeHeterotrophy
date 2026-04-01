@@ -77,7 +77,10 @@ fcmRaw <- read_csv('./darkRemin/raw/FCM/CleanT0_4_F.csv')%>%
 msQuantRaw <- read_csv('./darkRemin/raw/Metabolomics/pyroDOM_gnps_quant.csv')%>%
   select(-c(`row m/z`:`neutral M mass`, 238))%>%
   rename(featureNumber = 1)%>%
-  pivot_longer(2:ncol(.), names_to = 'sampleID', values_to = 'xic')
+  pivot_longer(2:ncol(.), names_to = 'fileName', values_to = 'xic')
+
+msMetadata <- read_csv('./darkRemin/raw/Metabolomics/msMetadata.csv')%>%
+  select(-c(5:ncol(.)))
 
 # Set -- seed -------------------------------------------------------------
 
@@ -155,7 +158,9 @@ dev.off()
 
 
 # MS -- Cleaning - merge metadata -----------------------------------------
-
+msClean <- msQuantRaw%>%
+  mutate(fileName = gsub(' Peak area', '', fileName))%>%
+  left_join(msMetadata, by = 'fileName')
 
 
 
