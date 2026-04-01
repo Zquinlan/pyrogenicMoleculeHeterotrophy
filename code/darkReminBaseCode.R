@@ -73,6 +73,12 @@ fcmRaw <- read_csv('./darkRemin/raw/FCM/CleanT0_4_F.csv')%>%
 #   select(Code, Treatment, Concentration, Replicate, Timepoint, Date, hour, everything())
 
 
+# Metabolomics Data
+msQuantRaw <- read_csv('./darkRemin/raw/Metabolomics/pyroDOM_gnps_quant.csv')%>%
+  select(-c(`row m/z`:`neutral M mass`, 238))%>%
+  rename(featureNumber = 1)%>%
+  pivot_longer(2:ncol(.), names_to = 'sampleID', values_to = 'xic')
+
 # Set -- seed -------------------------------------------------------------
 
 set.seed(112485910)
@@ -89,7 +95,7 @@ fullGradient <- c(burnedGradient, controlColor, inorganicGradient, unburnedGradi
 
 treatmentColors <- c('#00D1FF', '#562E5B', '#47704A', '#292F30')
 
-# Visualizations -- FCM - growth curves ---------------------------------------------------
+# FCM -- Visualizations - growth curves ---------------------------------------------------
 fcmClean <- fcmRaw%>%
   # rename(loading = Concentration,
   #        treatment = Treatment,
@@ -129,7 +135,7 @@ fcmClean%>%
 dev.off()
 
 
-# Visualization -- FCM - specific growth rate ----------------------------
+# FCM -- Visualization - specific growth rate ----------------------------
 sgrDf <- fcmClean%>%
   # filter(timepoint %in% c('T0', 'T3'))%>%
   select(-c(logCells, Date, hour))%>%
@@ -146,6 +152,9 @@ sgrDf%>%
   labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Specific Growth Rate' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25))
 dev.off()  
+
+
+# MS -- Cleaning - merge metadata -----------------------------------------
 
 
 
