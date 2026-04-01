@@ -14,8 +14,68 @@ library(ape)
 library(lme4)
 library(emmeans)
 
+
+
+# Loading -- writing and setting functions --------------------------------
 select <- dplyr::select
 tidy <- broom::tidy
+
+# This function is used while cleaning the data so that we can identify molecular subnetworks that are dominated by background features
+# The inputs are:
+# 1) dataframe
+# 2) the column name of the subnetwork number, 
+# 3) the background column that will say either 'background' or 'real' for each feature
+# 4) Percent of the subnetwork that has to be real (e.g. minConsensus = 0.5 means greater than 50% of the subnetwork must be real)
+flagBackgroundNetworks <- function(data, networkColumn, backgroundColumn, minConsensus = 0.5) {
+  require("tidyverse")
+  
+  flagNetworks <- data%>%
+    mutate(count = 1)%>%
+    group_by({{networkColumn}}, {{backgroundColumn}})%>%
+    summarize(count = sum(count))%>%
+    ungroup()%>%
+    group_by({{networkColumn}})%>%
+    mutate(subnetworkPercentReal = count/sum(count),
+           backgroundNetworks = case_when(subnetworkPercentReal > minConsensus ~ 'real',
+                                          TRUE ~ 'background'))%>%
+    filter({{backgroundColumn}} == 'real')%>%
+    select({{networkColumn}}, subnetworkPercentReal, backgroundNetworks)
+  
+  join <- enquo(networkColumn)
+  
+  flagExport <- data%>%
+    left_join(flagNetworks, by = quo_name(join))%>%
+    mutate(backgroundNetworks = case_when(is.na(backgroundNetworks) ~ 'background',
+                                          TRUE ~ backgroundNetworks))
+  
+}
+
+# Z-scoring hels to standardize across response variables for visualization purposes
+zscore <- function(x) {
+  (x-mean(x, na.rm = TRUE))/sd(x, na.rm = TRUE)
+}
+
+# This is the generic theme I use for plotting so that I dont have to copy and paste it continually throughout the script
+genTheme <- function(x) {
+  theme(
+    legend.position = "top",
+    legend.text = element_text(size = 20),
+    legend.title = element_text(size = 25),
+    legend.key = element_rect(fill = "transparent"),
+    legend.key.size = unit(3, 'line'),
+    legend.box= "vertical",
+    plot.margin = unit(c(1,1,1.5,1.2), 'cm'),
+    # plot.margin = margin(2,.8,2,.8, "cm"),
+    axis.text.x = element_text(size = 30),
+    axis.text.y = element_text(size = 30),
+    axis.title = element_text(size = 30),
+    panel.background = element_rect(fill = "transparent"), # bg of the panel
+    plot.background = element_rect(fill = "transparent", color = NA), # bg of the plot
+    panel.border = element_rect(color = 'black', fill = "transparent"))
+  # panel.border.y = element_rect(color = 'black', fill = "transparent"))
+  # panel.grid.major = element_blank(), # get rid of major grid
+  # panel.grid.minor = element_blank()) # get rid of minor grid
+}
 
 # Set -- working directory ------------------------------------------------
 setwd("~/Documents/GitHub/pyroRemins/data")
@@ -80,7 +140,12 @@ msQuantRaw <- read_csv('./darkRemin/raw/Metabolomics/pyroDOM_gnps_quant.csv')%>%
   pivot_longer(2:ncol(.), names_to = 'fileName', values_to = 'xic')
 
 msMetadata <- read_csv('./darkRemin/raw/Metabolomics/msMetadata.csv')%>%
-  select(-c(5:ncol(.)))
+  select(-c(6:ncol(.)))
+
+msNetworking <- read_tsv('./darkRemin/raw/Metabolomics/molecularNetowrking.tsv')%>%
+  rename(featureNumber = 1,
+         network = 'component')%>%
+  select(featureNumber, network)
 
 # Set -- seed -------------------------------------------------------------
 
@@ -155,18 +220,6 @@ sgrDf%>%
   labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Specific Growth Rate' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25))
 dev.off()  
-
-
-# MS -- Cleaning - merge metadata -----------------------------------------
-msClean <- msQuantRaw%>%
-  mutate(fileName = gsub(' Peak area', '', fileName))%>%
-  left_join(msMetadata, by = 'fileName')
-
-
-
-
-
-
 
 
 
