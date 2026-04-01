@@ -19,8 +19,8 @@ run2 = process_aqualog(data_directory = "run2",
                        org_file = "run2_sample_sheet.csv")
 
 # plot an EEM from each run
-plot_eem(run1$EEMs[[5]], rows_as_names = T, 
-         sample_name = names(run1$EEMs)[5])
+plot_eem(run1$EEMs[[12]], rows_as_names = T, 
+         sample_name = names(run1$EEMs)[12])
 
 plot_eem(run2$EEMs[[5]], rows_as_names = T, 
          sample_name = names(run2$EEMs)[5])
