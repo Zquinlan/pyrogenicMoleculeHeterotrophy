@@ -112,6 +112,11 @@ fcmDate <- fcmRaw%>%
                           timepoint == 'T7' ~40,
                           timepoint == 'TF' ~46))
 
+# 16s Amplicon Data
+asvRaw <- read_tsv('./darkRemin/raw/16s/ASV_table.tsv')
+
+asvTaxonomy <- read_tsv('./darkRemin/raw/16s/ASV_tax_species.silva_138_2.tsv')
+
 
 # Metabolomics Data
 msAll <- read_csv('./darkRemin/raw/Metabolomics/cleanedMSData.csv')
@@ -1370,5 +1375,13 @@ elementState%>%
 
 
 # 16s - Cleaning -- minimum removal ----------------------------------------------------------------
-
+asvUnclean <- asvRaw%>%
+  pivot_longer(2:ncol(.), names_to = 'uniqueID', values_to = 'reads')%>%
+  left_join(asvTaxonomy%>%
+              unite(taxonomy, c('Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'Species_exact', 'ASV_ID'), remove = FALSE, sep = ';')%>%
+              select(ASV_ID, taxonomy),
+            by = 'ASV_ID')%>%
+  select(uniqueID, taxonomy, reads)%>%
+  filter(uniqueID %like% 'Py%')
+  
 
