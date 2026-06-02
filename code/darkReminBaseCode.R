@@ -5,6 +5,7 @@ library(data.table)
 library(DescTools)
 library(scales)
 library(readxl)
+library(ggVennDiagram)
 
 # bray-curtis and PCOA
 library(vegan)
@@ -19,6 +20,7 @@ library(emmeans)
 # Loading -- writing and setting functions --------------------------------
 select <- dplyr::select
 tidy <- broom::tidy
+unite <- tidyr::unite
 
 # This function is used while cleaning the data so that we can identify molecular subnetworks that are dominated by background features
 # The inputs are:
@@ -83,61 +85,36 @@ setwd("~/Documents/GitHub/pyroRemins/data")
 
 # Loading -- Dataframes ---------------------------------------------------
 # FCM data
-fcmMetadata <- read_csv('./darkRemin/raw/FCM/FCMSampleList.csv')%>%
-  select(-c(FullCode, `Code...3`, Experiment))%>%
-  rename(Code = `Code...2`)%>%
-  mutate(Code = gsub('R', '', Code),
-         exp = 'R')%>%
-  unite(Code, c(exp, Code), sep = '')
-
-fcmDate <- fcmMetadata%>%
-  select(Timepoint, Date)%>%
-  unique()%>%
-  mutate(hour = case_when(Timepoint == 'T0' ~ 0,
-                          Timepoint == 'T1' ~7,
-                          Timepoint == 'T2' ~14,
-                          Timepoint == 'T3' ~20,
-                          Timepoint == 'T4' ~24,
-                          Timepoint == 'T5' ~28,
-                          Timepoint == 'T6' ~32,
-                          Timepoint == 'T7' ~40,
-                          Timepoint == 'TF' ~46))%>%
-  rename(timepoint = Timepoint)
-
-# fcmMainMetadata <- fcmMetadata%>%
-#   select(-c(Timepoint, Date))%>%
-#   unique()
-
-fcmRaw <- read_csv('./darkRemin/raw/FCM/CleanT0_4_F.csv')%>%
-  select(treatment, loading, replicate, timepoint, `HetBact_Events/uL`)%>%
-  left_join(fcmDate, by = 'timepoint')%>%
-  mutate(bad = ifelse(treatment == 'B' & loading == 0.4, 'bad', 'good'))%>%
-    filter(bad != 'bad')%>%
-    select(-bad)
-  
-
-# fcmRaw <- read_xlsx('./darkRemin/raw/FCM/DRP_fcm_data.xlsx')%>%
-#   separate(Sample, c('experiment', 'number', 'experiment2', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
-#   unite(Code, c('experiment', 'number'), sep = '')%>%
-#   select(-c(experiment2:timepoint))%>%
-#   mutate(Code = gsub('DRP', '', Code),
-#          Code = gsub('R', '', Code),
+# fcmMetadata <- read_csv('./darkRemin/raw/FCM/FCMSampleList.csv')%>%
+#   select(-c(FullCode, `Code...3`, Experiment))%>%
+#   rename(Code = `Code...2`)%>%
+#   mutate(Code = gsub('R', '', Code),
 #          exp = 'R')%>%
-#   unite(Code, c(exp, Code), sep = '')%>%
-#   left_join(fcmMainMetadata, by = 'Code')%>%
-#   left_join(fcmDate, by = 'Timepoint')%>%
-#   # mutate(bad = ifelse(Treatment == 'B' & Concentration == 0.4, 'bad', 'good'))%>%
-#   # filter(`Tube Name` != '02-Well-G3',
-#   #        bad != 'bad')%>%
-#   # select(-bad)%>%
-#   select(Code, Treatment, Concentration, Replicate, Timepoint, Date, hour, everything())
+#   unite(Code, c(exp, Code), sep = '')
+fcmBad <- c('49_DRP_B_0.4_1_T2_dil')
+
+fcmRaw <- read_csv('./darkRemin/raw/FCM/fcmFull.csv')%>%
+  mutate(bad = ifelse(treatment == 'B' & loading == 0.4, 'bad', 'good'))%>%
+  filter(!sample %in% fcmBad,
+         bad != 'bad')%>%
+  select(-bad)
+
+fcmDate <- fcmRaw%>%
+  select(timepoint)%>%
+  unique()%>%
+  mutate(hour = case_when(timepoint == 'T0' ~ 0,
+                          timepoint == 'T1' ~7,
+                          timepoint == 'T2' ~14,
+                          timepoint == 'T3' ~20,
+                          timepoint == 'T4' ~24,
+                          timepoint == 'T5' ~28,
+                          timepoint == 'T6' ~32,
+                          timepoint == 'T7' ~40,
+                          timepoint == 'TF' ~46))
 
 
 # Metabolomics Data
-msQuantRaw <- read_csv('./darkRemin/raw/Metabolomics/pyroDOM_gnps_quant.csv')%>%
-  select(-c(`row m/z`:`neutral M mass`, 238))%>%
-  rename(featureNumber = 1)%>%
-  pivot_longer(2:ncol(.), names_to = 'fileName', values_to = 'xic')
+msAll <- read_csv('./darkRemin/raw/Metabolomics/cleanedMSData.csv')
 
 msMetadata <- read_csv('./darkRemin/raw/Metabolomics/msMetadata.csv')%>%
   select(-c(6:ncol(.)))
@@ -147,6 +124,24 @@ msNetworking <- read_tsv('./darkRemin/raw/Metabolomics/molecularNetowrking.tsv')
          network = 'component')%>%
   select(featureNumber, network)
 
+#SIRIUS/Zodiac/Canopus molecular formula and structures
+siriusRaw <- read_tsv('./darkRemin/analysis/formula_identifications.tsv')%>%
+  rename(featureNumber = 'mappingFeatureId')%>%
+  group_by(featureNumber)%>%
+  nest()%>%
+  mutate(elementalComposition = map(data, ~CHNOSZ::count.elements(.x$molecularFormula)%>%
+                                      as.data.frame()%>%
+                                      rename(`number` = 1)%>%
+                                      rownames_to_column(var = 'element')%>%
+                                      pivot_wider(names_from = 'element', values_from = 'number')))%>%
+  unnest(c(data, elementalComposition))%>%
+  mutate(C = replace_na(C,0),
+         H = replace_na(H,0),
+         O = replace_na(O,0),
+         S = replace_na(S,0),
+         N = replace_na(N,0),
+         P = replace_na(P,0))
+
 # Set -- seed -------------------------------------------------------------
 
 set.seed(112485910)
@@ -155,23 +150,22 @@ set.seed(112485910)
 # Set -- color lists ------------------------------------------------------
 controlColor <- c('#00D1FF')
 burnedGradient <- c('#37ACBB', '#3E939E', '#3F747B', '#36484B', '#292F30', '#000000') #removing 0.4 treatment
-# burnedGradient <- c('#37ACBB', '#3E939E', '#3F747B', '#36484B', '#292F30', '#1E2122', '#000000')
+burnedGradient5 <- c('#37ACBB', '#3E939E', '#3F747B', '#36484B', '#292F30', '#1E2122', '#000000')
 unburnedGradient <- c('#37BBAC', '#52968E', '#538574', '#4F7556', '#47704A', '#385A3B', '#243C26')
 inorganicGradient <- c('#756CB7', '#624F7E', '#6F4F7E', '#794F7E', '#562E5B', '#421A47', '#360D3C')
 
 fullGradient <- c(burnedGradient, controlColor, inorganicGradient, unburnedGradient)
+fullGradient5 <- c(burnedGradient5, controlColor, inorganicGradient, unburnedGradient)
 
 treatmentColors <- c('#00D1FF', '#562E5B', '#47704A', '#292F30')
+unburnBurnColors <- c('#47704A', '#292F30')
+
+#                                                    Flow cytometry analysis ------------------------
+
 
 # FCM -- Visualizations - growth curves ---------------------------------------------------
 fcmClean <- fcmRaw%>%
-  # rename(loading = Concentration,
-  #        treatment = Treatment,
-  #        replicate = Replicate, 
-  #        timepoint = Timepoint,
-  #        date = Date)%>%
-  # select(treatment:hour, `HetBact_Events/uL`)%>%
-  mutate(logCells = log10(`HetBact_Events/uL`),
+  mutate(logCells = log10(HetBactEventsUL),
          loading = as.factor(loading),
          treatment = case_when(treatment == 'B' ~ 'Burned',
                                treatment == 'C' ~ 'Control',
@@ -179,12 +173,13 @@ fcmClean <- fcmRaw%>%
                                treatment == 'U' ~ 'Unburned'),
          treatment = as.factor(treatment),
          treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned', 'Burned'))%>%
-  unite(color, c(treatment, loading), sep = '_', remove = FALSE)
+  unite(color, c(treatment, loading), sep = '_', remove = FALSE)%>%
+  left_join(fcmDate, by = 'timepoint')
 
 
 pdf('./darkRemin/plots/fcm.pdf', width = 15, height = 10)
 fcmClean%>%
-  ggplot(aes(timepoint, `HetBact_Events/uL`, color = color, fill = color)) +
+  ggplot(aes(hour, HetBactEventsUL, color = color, fill = color)) +
   stat_summary(
     aes(group = loading), fun.data = mean_se, geom = "ribbon", alpha = 0.2, color = NA) +
   geom_point(stat = 'identity', size = 5) +
@@ -193,11 +188,11 @@ fcmClean%>%
   scale_fill_manual(values = fullGradient) +
   stat_summary(aes(group = loading), fun = mean, geom = "line", linewidth = 3) +
   genTheme() +
-  labs(x = 'Timepoint', y = bquote(atop(Heterotrophic ~Bacterial ~Cells, 
+  labs(x = 'hour', y = bquote(atop(Heterotrophic ~Bacterial ~Cells, 
                                         ~(Log[10] ~Cells ~µL^-1))),
        color =  bquote(Loading ~(g ~mL^-1))) +
-  scale_y_continuous(breaks = c(0, 1000, 5000, 10000, 15000, 20000, 25000)) +
-  # scale_y_log10() +
+  # scale_y_continuous(breaks = c(0, 1000, 5000, 10000, 15000, 20000, 25000)) +
+  scale_y_log10() +
   theme(axis.text.x = element_text(size = 15),
         legend.position = 'None')
 dev.off()
@@ -205,12 +200,11 @@ dev.off()
 
 # FCM -- Visualization - specific growth rate ----------------------------
 sgrDf <- fcmClean%>%
-  # filter(timepoint %in% c('T0', 'T3'))%>%
-  select(-c(logCells, Date, hour))%>%
-  pivot_wider(names_from = 'timepoint', values_from = 'HetBact_Events/uL')%>%
+  select(-c(logCells, hour, dilution:`Heterotrophic Bacteria Events`, plate:experiment))%>%
+  pivot_wider(names_from = 'timepoint', values_from = 'HetBactEventsUL')%>%
   mutate(sgr = (log(T3) - log(T0))/(20))
 
-pdf('./darkRemin/plots/specificGrowthRate.pdf', width = 10, height = 6)
+pdf('./darkRemin/plots/specificGrowthRate.pdf', width = 15, height = 10)
 sgrDf%>%
   ggplot(aes(loading, sgr, color = treatment)) +
   geom_point(stat = 'identity', size = 5) +
@@ -221,5 +215,1160 @@ sgrDf%>%
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25))
 dev.off()  
 
+#                                                    Mass spectrometry analysis --------------------
+# MS -- Cleaning - minRemoval ---------------------------------------------
+# Need every feature to pass a minimum xic threshold
+minRemoval <- msAll%>%
+  filter(!uniqueID %like% 'R%')%>%
+  mutate(logXic = log10(xic + 1))%>%
+  group_by(featureNumber)%>%
+  filter(logXic > mean(logXic, na.rm = TRUE))
+
+
+
+# MS -- Cleaning - Plant metabolites --------------------------------------
+msNoBlanks <- msAll%>%
+  filter(sampleCode %like any% c('DRP%', 'HK%', 'GG%', 'Mi%'),
+         !sampleCode %like% c('%Blank%'))%>%
+  mutate(logXic = log10(xic + 1))
+
+# minimum removal leaves 12827 features
+msNoBlanks$featureNumber%>%
+  unique()%>%
+  length()
+
+
+# Separate out the plants from the burned material and separate metadata so they can be joined again
+plantWdf <- msNoBlanks%>%
+  filter(!uniqueID %like% 'R%')%>%
+  separate(sampleCode, c('species', 'replicate', 'treatment'), sep = '_')%>%
+  mutate(treatment = case_when(treatment == 'I' ~ 'Inorganic',
+                               treatment == 'C' ~ 'Control',
+                               treatment == 'B' ~ 'Burned',
+                               treatment == 'U' ~ 'Unburned'),
+         species = case_when(species == 'GG' ~ 'Guinea Grass',
+                             species == 'HK' ~ 'Haole koa',
+                             species == 'Mi' ~ 'Milo'))
+
+
+reminWdf <- msNoBlanks%>%
+  filter(uniqueID %like% 'R%')%>%
+  separate(sampleCode, c('experiment', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  mutate(treatment = case_when(treatment == 'I' ~ 'Inorganic',
+                               treatment == 'C' ~ 'Control',
+                               treatment == 'B' ~ 'Burned',
+                               treatment == 'U' ~ 'Unburned'))
+
+
+# Rejoining to look at overall trends combined
+msCombined <- plantWdf%>%
+  bind_rows(reminWdf)%>%
+  mutate(species = ifelse(is.na(species), 'DOM', species))%>%
+  filter(species != 'DOM' | treatment == 'Control')
+
+plantToWater <- msCombined%>%
+  group_by(featureNumber, species, treatment)%>%
+  summarize_if(is.numeric, mean)%>%
+  ungroup()%>%
+  select(-c(network, netVals, logXic))%>%
+  unite(pivot, c('species', 'treatment'), sep = '_')%>%
+  pivot_wider(names_from = 'pivot', values_from = 'xic')%>%
+  pivot_longer(3:ncol(.), names_to = 'treatment', values_to = 'xic')%>%
+  group_by(featureNumber)%>%
+  filter(sum(xic) > 0)%>%
+  mutate(logDiff = log2(xic/DOM_Control))%>%
+  summarize_if(is.numeric, max, na.rm = TRUE)%>%
+  filter(logDiff > 3.3)
+
+plantMetabolites <- plantToWater%>%
+  pull(featureNumber)
+
+#There are 9827 plant metabolites
+plantMetabolites%>%
+  length()
+
+# MS -- Cleaning -- making working dataframe ------------------------------
+msWdf <- plantWdf%>%
+  bind_rows(reminWdf)%>%
+  filter(featureNumber %in% plantMetabolites)%>%
+  mutate(species = ifelse(is.na(species), 'DOM', species))%>%
+  group_by(uniqueID)%>%
+  mutate(ra = xic/sum(xic),
+         asin = asin(sqrt(ra)))%>%
+  ungroup()
+
+
+
+#                                                Visualizations and stats of raw plant material  --------
+# MS -- Visualization - PCoA combined plant vs. remin ---------------------
+fullPcoaDf <- msWdf%>%
+  unite(sample, c('species', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  select(sample, featureNumber, asin)%>%
+  pivot_wider(names_from = 'featureNumber', values_from = 'asin')%>%
+  column_to_rownames(var = 'sample')%>%
+  vegdist()%>%
+  pcoa()
+
+speciesLevels <- msWdf%>%
+  pull(species)%>%
+  unique()
+
+pdf('./darkRemin/plots/msPcoACombined.pdf', width = 15, height = 10)
+fullPcoaDf$vectors%>%
+  as.data.frame()%>%
+  rownames_to_column(var = "sample")%>%
+  separate(sample, c('species', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  mutate(species = as.factor(species),
+         species = fct_relevel(species, speciesLevels),
+         treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned', 'Burned'))%>%
+  ggplot(., aes(x = Axis.1, y = Axis.2, color = treatment, shape = species)) +
+  geom_point(size = 8) +
+  scale_color_manual(values = treatmentColors) +
+  theme(
+    panel.background = element_rect(fill = "transparent"), # bg of the panel
+    plot.background = element_rect(fill = "transparent", color = NA), # bg of the plot
+    panel.grid.major.y = element_line(size = 0.2, linetype = 'solid',colour = "gray"), # get rid of major grid
+    panel.grid.major.x = element_line(size = 0.2, linetype = 'solid',colour = "gray"), # get rid of minor grid
+    legend.background = element_rect(fill = "transparent"), # get rid of legend bg
+    legend.box.background = element_rect(fill = "transparent"), # get rid of legend panel bg
+    legend.text = element_text(face = "italic"),
+    axis.text = element_text(size = 25),
+    axis.title = element_text(size = 25)) +
+  xlab(str_c("Axis 1", " (", round(fullPcoaDf$values$Relative_eig[1], digits = 4)*100, "%)", sep = "")) +
+  ylab(str_c("Axis 2", " (", round(fullPcoaDf$values$Relative_eig[2], digits = 4)*100, "%)", sep = ""))
+dev.off()
+
+
+
+# MS -- visualization - plant metabolites venn diagrams and metabolite counts -----------------------------------------
+## 8000 unburned metabolites across all plants
+unburnedMetabolites <- msWdf%>%
+  filter(species != 'DOM',
+         treatment == 'Unburned')%>%
+  mutate(binary = ifelse(xic > 0, 1, 0))%>%
+  select(featureNumber, species, treatment, replicate, binary)%>%
+  unique()%>%
+  filter(binary == 1)
+
+unburnedMetaboliteMeans <- unburnedMetabolites%>%
+  group_by(featureNumber, species, treatment)%>%
+  summarize_if(is.numeric, mean)%>%
+  ungroup()
+
+#How many metabolites were found across all three species in unburned metabolites?
+unburnedMetaboliteMeans$featureNumber%>%
+  unique()%>% 
+  length()
+
+#Separate out each group into their own lists for the venn diagram
+#Haole koa
+hk <- unburnedMetaboliteMeans%>%
+  filter(species == 'Haole koa')%>%
+  pull(featureNumber)
+
+#5010 metabolites in hk
+hk%>% length()
+
+#Guinea grass
+gg <- unburnedMetaboliteMeans%>%
+  filter(species == 'Guinea Grass')%>%
+  pull(featureNumber)
+
+#5230 metabolites in hk
+gg%>% length()
+
+#Milo
+mi <- unburnedMetaboliteMeans%>%
+  filter(species == 'Milo')%>%
+  pull(featureNumber)
+
+#3774 metabolites in hk
+mi%>% length()
+
+pdf('./darkRemin/plots/unburnedVennDiagram.pdf', width = 12, height = 10)
+ggVennDiagram(x = list(hk, gg, mi),
+              category.names = c('Haole koa', 'Guinea Grass', 'Milo')) +
+  scale_fill_gradient(low = "#F4FAFE", high = "#4981BF")
+dev.off()
+
+
+pdf('./darkRemin/plots/unburnedPlantFeatures.pdf', width = 8, height = 8)
+unburnedMetabolites%>%
+  group_by(species, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  ggplot(aes(species, binary)) +
+  geom_violin(fill = '#47704A') +
+  geom_point(stat = 'identity', color = 'white') +
+  labs(x = 'Species', y = 'Number of Features') +
+  genTheme()
+
+
+msWdf%>%
+  filter(species != 'DOM',
+         treatment == 'Unburned')%>%
+  group_by(species, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(logXic = log10(xic))%>%
+  ggplot(aes(species, logXic)) +
+  geom_violin(fill = '#47704A') +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() +
+  labs(y = bquote(Total ~feature ~intensity ~(log[10] ~TIC)), x = 'Species')
+dev.off()
+
+# MS -- Visualization - burned plan metabolites -------------------------------------------
+# 9133 metabolites across all burned plants
+burnUnburnMetabolites <- msWdf%>%
+  filter(species != 'DOM')%>%
+  mutate(binary = ifelse(xic > 0, 1, 0))%>%
+  select(featureNumber, replicate, species, treatment, binary)%>%
+  unique()%>%
+  filter(binary == 1)
+
+
+burnUnburnMetaboliteMeans <- burnUnburnMetabolites%>%
+  group_by(featureNumber, replicate, species, treatment, binary)%>%
+  summarize_if(is.numeric, mean)%>%
+  ungroup()
+
+# Count number of metabolites in burned plants
+burnUnburnMetaboliteMeans%>%
+  # filter(treatment == 'Burned')%>%
+  pull(featureNumber)%>%
+  unique()%>%
+  length()
+
+
+# In each plant, the fewest metabolite were found in unburned plants
+# This suggests that burning increases the molecular diversity 
+pdf('./darkRemin/plots/burnedVennDiagram.pdf', width = '10', height = '10')
+ggVennDiagram(x = list(burnUnburnMetaboliteMeans%>% filter(species == "Haole koa", treatment == 'Unburned')%>% pull(featureNumber),
+                       burnUnburnMetaboliteMeans%>% filter(species == "Haole koa", treatment == 'Burned')%>% pull(featureNumber)),
+              category.names = c('unburned', 'burned')) +
+  scale_fill_gradient(low = "#47704A", high = "#292F30")
+
+
+ggVennDiagram(x = list(burnUnburnMetaboliteMeans%>% filter(species == "Guinea Grass", treatment == 'Unburned')%>% pull(featureNumber),
+                       burnUnburnMetaboliteMeans%>% filter(species == "Guinea Grass", treatment == 'Burned')%>% pull(featureNumber)),
+              category.names = c('unburned', 'burned')) +
+  scale_fill_gradient(low = "#47704A", high = "#292F30")
+
+
+ggVennDiagram(x = list(burnUnburnMetaboliteMeans%>% filter(species == "Milo", treatment == 'Unburned')%>% pull(featureNumber),
+                       burnUnburnMetaboliteMeans%>% filter(species == "Milo", treatment == 'Burned')%>% pull(featureNumber)),
+              category.names = c('unburned', 'burned')) +
+  scale_fill_gradient(low = "#47704A", high = "#292F30")
+dev.off()
+
+pdf('./darkRemin/plots/burnUnburnFeatures.pdf', width = 8, height = 8)
+burnUnburnMetabolites%>%
+  filter(species != 'DOM')%>%
+  group_by(species, treatment, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Unburned'))%>%
+  ggplot(aes(treatment, binary, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() +
+  labs(y = 'Number of Features', x = 'Treatment')
+
+
+msWdf%>%
+  filter(species != 'DOM')%>%
+  group_by(species, treatment, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(logXic = log10(xic),
+         treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Unburned'))%>%
+  ggplot(aes(treatment, logXic, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() +
+  labs(y = bquote(Total ~feature ~intensity ~(log[10] ~TIC)), x = 'Treatment')
+dev.off()
+
+
+# MS -- stats - defining burned plant metabolites -------------------------
+allPlantMetabolites <- burnUnburnMetaboliteMeans%>%
+  pull(featureNumber)%>%
+  unique()
+
+burnedMetabolites <- burnUnburnMetaboliteMeans%>%
+  filter(treatment == 'Burned')%>%
+  pull(featureNumber)%>%
+  unique()
+
+ggBurned <- burnUnburnMetaboliteMeans%>%
+  filter(treatment == 'Burned',
+         species == 'Guinea Grass')%>%
+  pull(featureNumber)%>%
+  unique()
+
+hkBurned <- burnUnburnMetaboliteMeans%>%
+  filter(treatment == 'Burned',
+         species == 'Haole koa')%>%
+  pull(featureNumber)%>%
+  unique()
+
+miBurned <- burnUnburnMetaboliteMeans%>%
+  filter(treatment == 'Burned',
+         species == 'Milo')%>%
+  pull(featureNumber)%>%
+  unique()
+
+# MS -- Visualizations - Diversity and evenness of plant metabolites --------
+unburnedPlantDiversity <- msWdf%>%
+  filter(species != 'DOM')%>%
+  select(-c(network:logXic, collectionDate, experiment:timepoint, asin))%>%
+  pivot_wider(names_from = 'featureNumber', values_from = 'ra')%>%
+  group_by(species, uniqueID, replicate, treatment)%>%
+  nest()%>%
+  mutate(shannon = map(data, ~ diversity(.x, index = 'shannon')),
+         specN = map(data, ~ rowSums(.x > 0, na.rm = TRUE)))%>%
+  unnest(c(shannon, specN))%>%
+  mutate(eveness = shannon/log(specN))
+
+
+unburnedPlantDiversity%>%
+  filter(treatment == 'Unburned')%>%
+  ggplot(aes(species, eveness)) +
+  geom_boxplot() +
+  genTheme()
+
+#Increased diversity of lower intensity features in guinea grass and milo
+pdf('./darkRemin/plots/shannonDiversity.pdf', width = 8, height = 8)
+unburnedPlantDiversity%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Unburned'))%>%
+  ggplot(aes(treatment, shannon, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() +
+  labs(y = 'Shannon Diversity Index', x = 'Treatment')
+dev.off()
+
+
+# MS -- Stats - ANOVA Diversity, number and intensity of metabolites -------------------------------------
+#Shannon diversity anova
+shannonAov <- unburnedPlantDiversity%>%
+  aov(shannon ~ species*treatment, data = .)%>%
+  tidy()
+
+#NumFeatures anova
+numFeaturesAov <- burnUnburnMetabolites%>%
+  filter(species != 'DOM')%>%
+  group_by(species, treatment, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  aov(binary ~ species*treatment, data = .)%>%
+  tidy()
+
+#feature intensity anova
+featureIntensityAov<- msWdf%>%
+  filter(species != 'DOM')%>%
+  group_by(species, treatment, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(logXic = log10(xic))%>%
+  aov(logXic ~ species*treatment, data = .)%>%
+  tidy()
+
+#Combining all three of these and correcting for false discovery
+combinedShannonFeaturesFdr <- shannonAov%>%
+  filter(term != 'Residuals')%>%
+  mutate(test = 'shannon')%>%
+  bind_rows(numFeaturesAov%>%
+              filter(term != 'Residuals')%>%
+              mutate(test = 'numFeatures'),
+            featureIntensityAov%>%
+              filter(term != 'Residuals')%>%
+              mutate(test = 'intensity'))%>%
+  mutate(fdr = p.adjust(p.value, method = 'BH'))
+
+
+# MS -- Stats - Tukey Diversity, number and intensity of metabolites --------
+# compare species number of features
+numFeaturesTukey <- burnUnburnMetabolites%>%
+  filter(species != 'DOM',
+         treatment == 'Unburned')%>%
+  group_by(species, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  aov(binary ~ species, data = .)%>%
+  TukeyHSD()%>%
+  tidy()
+
+# shannon diversity by species
+shannonTukeyFdr <- unburnedPlantDiversity%>%
+  group_by(species)%>%
+  nest()%>%
+  mutate(data = map(data, ~ aov(shannon ~ treatment, data = .x)%>%
+                      TukeyHSD()%>%
+                      tidy()))%>%
+  unnest(data)%>%
+  mutate(test = 'shannon')
+
+# number of features by species
+numFeaturesTukeyFDR <- burnUnburnMetabolites%>%
+  filter(species != 'DOM')%>%
+  group_by(species, treatment, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  group_by(species)%>%
+  nest()%>%
+  mutate(data = map(data, ~ aov(binary ~ treatment, data = .x)%>%
+                      TukeyHSD()%>%
+                      tidy()))%>%
+  unnest(data)%>%
+  mutate(test = 'numFeatures')
+
+# feature intensity by species                
+featureIntensityTukeyFdr <- msWdf%>%
+  filter(species != 'DOM')%>%
+  group_by(species, treatment, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(logXic = log10(xic))%>%
+  group_by(species)%>%
+  nest()%>%
+  mutate(data = map(data, ~ aov(logXic ~ treatment, data = .x)%>%
+                      TukeyHSD()%>%
+                      tidy()))%>%
+  unnest(data)%>%
+  mutate(test = 'intensity')
+
+
+combinedTukeyFdr <- shannonTukeyFdr%>%
+  bind_rows(numFeaturesTukeyFDR,
+            featureIntensityAov)%>%
+  mutate(fdr = p.adjust(adj.p.value, method = 'BH'))
+
+
+
+
+
+
+
+# MS -- Visualizations - hierarchical clustering of burned and unburned plant metabolites --------------------------
+burnUnburnHcaDf <- msWdf%>%
+  filter(species != 'DOM')%>%
+  select(-c(network:logXic, collectionDate, experiment:timepoint, ra, uniqueID))%>%
+  group_by(featureNumber)%>%
+  mutate(asin = zscore(asin))%>%
+  pivot_wider(names_from = 'featureNumber', values_from = 'asin')%>%
+  unite(sample, c('species', 'treatment', 'replicate'), sep = '_')%>%
+  column_to_rownames(var = 'sample')
+
+
+dendo <- pheatmap::pheatmap(burnUnburnHcaDf)$tree_row
+dendo <- dendextend::rotate(dendo, order = c('Haole koa_Unburned_5','Haole koa_Unburned_4', 'Haole koa_Unburned_1','Haole koa_Unburned_3', 'Haole koa_Unburned_2',
+                                             'Guinea Grass_Unburned_1', 'Guinea Grass_Burned_5', 'Guinea Grass_Unburned_2', 'Guinea Grass_Unburned_3','Guinea Grass_Unburned_4', 'Guinea Grass_Unburned_5',
+                                             'Milo_Unburned_2', 'Milo_Unburned_4', 'Milo_Unburned_3', 'Milo_Unburned_1', 'Milo_Unburned_5',
+                                             'Milo_Burned_1', 'Milo_Burned_4', 'Milo_Burned_5', 'Milo_Burned_3', 'Milo_Burned_2',
+                                             'Haole koa_Burned_2', 'Haole koa_Burned_5', 'Haole koa_Burned_1', 'Haole koa_Burned_3', 'Haole koa_Burned_4',
+                                             'Guinea Grass_Burned_1', 'Guinea Grass_Burned_3','Guinea Grass_Burned_2', 'Guinea Grass_Burned_4'))
+
+annotations <- burnUnburnHcaDf%>%
+  rownames_to_column(var = 'sample')%>%
+  separate(sample, c('species', 'treatment', 'replicate'), sep = '_', remove = FALSE)%>%
+  column_to_rownames(var = 'sample')%>%
+  select(-c(3:ncol(.)))
+
+annotationColors <- list(treatment = c('Unburned' = '#47704A', 'Burned' = '#292F30'),
+                         species = c('Milo' = '#793E0E', 'Haole koa' = '#B4D699', 'Guinea Grass' = '#B19A04'))
+
+burnUnburnClusterDendo<- pheatmap::pheatmap(burnUnburnHcaDf, cluster_rows = dendo, 
+                                            color = brewer.pal(n = 9, name = "Greys"),
+                                            annotation_color = annotationColors,
+                                            annotation_row = annotations,
+                                            angle_col = 45)
+
+pdf('./darkRemin/plots/burnUnburnHCA.pdf', width = 15, height = 25)
+burnUnburnClusterDendo
+dev.off()
+
+
+
+
+
+# MS -- Visualizations - NOSC, N, P of burned plants ----------------------
+burnUnburnElementalComp <- msWdf%>%
+  filter(species != 'DOM')%>%
+  left_join(siriusRaw%>%
+              select(featureNumber, C:P), by = 'featureNumber')%>%
+  group_by(uniqueID, species, replicate, treatment)%>%
+  mutate(p2c = P/C,
+         n2c = N/C,
+         o2c = O/C,
+         h2c = H/C,
+         propXic = xic/sum(xic),
+         NOSC = (-((4*C + H - 3*N - 2*O + 5*P - 2*S)/C)+4),
+         NOSC = ifelse(NOSC <= -4 | NOSC >= 4 , NA_real_, NOSC),
+         # x = xic*C,
+         # weight = x/sum(x, na.rm = TRUE),
+         gCOX = (60.3) - 28.5*NOSC,
+         weightN2c = n2c*propXic,
+         weightP2c = p2c*propXic,
+         weightO2c = o2c*propXic,
+         weightH2c = h2c*propXic,
+         weightNOSC = NOSC*propXic,
+         weightGcox = gCOX*propXic)%>%
+  filter(n2c < 1)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Unburned'))
+  
+pdf('./darkRemin/plots/burnUnburnO2cVsN2c.pdf', width = 15, height = 10)
+burnUnburnElementalComp%>%
+  ggplot(aes(weightO2c, weightN2c, color = treatment)) +
+  # facet_wrap(~species) +
+  # geom_violin() +
+  geom_point(stat = 'identity', size = 10) +
+  geom_point(aes(color = species), stat = 'identity', size = 5) +
+  scale_color_manual(values = c('#47704A', '#292F30','#B19A04', '#B4D699',  '#793E0E')) +
+  genTheme()
+dev.off()
+
+pdf('./darkRemin/plots/burnUnburnElementViolins.pdf', width = 8, height = 8)
+burnUnburnElementalComp%>%
+  ggplot(aes(treatment, weightN2c, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme()
+
+
+burnUnburnElementalComp%>%
+  ggplot(aes(treatment, weightO2c, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() 
+
+burnUnburnElementalComp%>%
+  ggplot(aes(treatment, weightP2c, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() 
+
+burnUnburnElementalComp%>%
+  ggplot(aes(treatment, weightH2c, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() 
+dev.off()
+
+pdf('./darkRemin/plots/burnUnburnNOSC.pdf', width = 15, height = 10)
+burnUnburnElementalComp%>%
+  ggplot(aes(treatment, weightNOSC, fill = treatment)) +
+  facet_wrap(~species) +
+  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'white') +
+  genTheme() 
+dev.off()
+
+# MS -- Stats - elemental Composition -------------------------------------
+plantElementalCompAovDf <- burnUnburnElementalComp%>%
+  select(uniqueID, species, replicate, treatment, weightN2c, weightP2c, weightO2c, weightH2c, weightNOSC)%>%
+  pivot_longer(weightN2c:weightNOSC, names_to = 'responseVar', values_to = 'vals')
+
+plantElementalCompAov <- plantElementalCompAovDf%>%
+  group_by(responseVar)%>%
+  nest()%>%
+  mutate(aov = map(data, ~aov(vals ~ species*treatment, data = .x)%>%
+                      tidy()%>%
+                     filter(term != 'Residuals')))
+
+plantElementalCompAov%>%
+  unnest(aov)%>%
+  ungroup()%>%
+  mutate(fdr = p.adjust(p.value, method = 'BH'))%>%
+  filter(fdr < 0.05)
+
+plantElementalCompTukey <- plantElementalCompAovDf%>%
+  filter(responseVar %in% c('weightN2c', 'weightO2c', 'weightNOSC'))%>%
+  group_by(responseVar, species)%>%
+  nest()%>%
+  mutate(aov = map(data, ~aov(vals ~ treatment, data = .x)%>%
+                     TukeyHSD()%>%
+                     tidy()))
+
+plantElementalCompTukey%>%
+  unnest(aov)%>%
+  ungroup()%>%
+  mutate(fdr = p.adjust(adj.p.value, method = 'BH'))
+  
+
+#                                              Visualizations and stats of remineralization bottles --------
+# MS -- Stats - expectation for lability of dissolved metabolites  --------
+solubleMetaboliteElements <- msWdf%>%
+  filter(species == 'DOM',
+         timepoint == 'T0',
+         featureNumber %in% allPlantMetabolites)%>%
+  left_join(siriusRaw%>%
+              select(featureNumber, C:P), by = 'featureNumber')%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  mutate(p2c = P/C,
+         n2c = N/C,
+         o2c = O/C,
+         h2c = H/C,
+         propXic = xic/sum(xic),
+         NOSC = (-((4*C + H - 3*N - 2*O + 5*P - 2*S)/C)+4),
+         NOSC = ifelse(NOSC <= -4 | NOSC >= 4 , NA_real_, NOSC),
+         # x = xic*C,
+         # weight = x/sum(x, na.rm = TRUE),
+         gCOX = (60.3) - 28.5*NOSC,
+         weightN2c = n2c*propXic,
+         weightP2c = p2c*propXic,
+         weightO2c = o2c*propXic,
+         weightH2c = h2c*propXic,
+         weightNOSC = NOSC*propXic,
+         weightGcox = gCOX*propXic)%>%
+  ungroup()%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  filter(n2c < 1)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))
+
+pdf('./darkRemin/plots/solubleMetaboliteNOSC.pdf', width = 15, height = 10)
+solubleMetaboliteElements%>%
+  ggplot(aes(treatment, weightNOSC, fill = treatment)) +
+  geom_violin() +
+  geom_point(size = 6) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme()
+dev.off()
+
+pdf('./darkRemin/plots/solubleMetaboliteElements.pdf', width = 8, height = 10)
+solubleMetaboliteElements%>%
+  ggplot(aes(treatment, weightN2c, fill = treatment)) +
+  geom_violin() +
+  geom_point(size = 6) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme()
+
+solubleMetaboliteElements%>%
+  ggplot(aes(treatment, weightO2c, fill = treatment)) +
+  geom_violin() +
+  geom_point(size = 6) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme()
+
+solubleMetaboliteElements%>%
+  ggplot(aes(treatment, weightH2c, fill = treatment)) +
+  geom_violin() +
+  geom_point(size = 6) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme()
+
+solubleMetaboliteElements%>%
+  ggplot(aes(treatment, weightP2c, fill = treatment)) +
+  geom_violin() +
+  geom_point(size = 6) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme()
+dev.off()
+
+pdf('./darkRemin/plots/solubleMetaboliteXIC.pdf', width = 15, height = 10)
+solubleMetaboliteElements%>%
+  mutate(log10 = log10(xic))%>%
+  ggplot(aes(loading, log10, color = treatment)) +
+  geom_point(size = 6) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  genTheme()
+dev.off()
+
+
+# MS -- Stats - lmer elements between treatments --------------------------
+
+solubleMetaboliteElements%>%
+  select()
+
+# MS -- Stats - lmer remineralization T0-TF ------------------------------
+# Out of the 9,827 observed plant metabolites, 6,962 were observable at any concentration once dissolved in seawater
+degradationLmer <- msWdf%>%
+  filter(species == 'DOM',
+         featureNumber %in% allPlantMetabolites)%>%
+  group_by(featureNumber)%>%
+  filter(sum(xic) > 0)%>%
+  nest()%>%
+  mutate(data = map(data, ~ lmer(asin ~ timepoint + (1|treatment) + (1|loading), data = .x)),
+         pvals = map(data, ~ car::Anova(.x)%>%
+                      .[['Pr(>Chisq)']]),
+         direction = map(data, ~ coef(.x)))
+
+
+# Need to identify which features are utilized by the microbial community from T0 to TF
+degradationDirection <- degradationLmer%>%
+  select(-c(data, pvals))%>%
+  mutate(direction = map(direction, ~ .x[["treatment"]]%>%
+                           rownames_to_column(var = 'treatment')))%>%
+  unnest(direction)%>%
+  filter(treatment %in% c('Unburned', 'Burned'))
+
+degradationTest <- degradationDirection%>%
+  mutate(direction = case_when(timepointTF < 0 ~ 'Decrease',
+                               timepointTF >= 0 ~ 'Increase'))%>%
+  select(featureNumber, direction)%>%
+  unique()
+
+decreasingFeatures <- degradationTest%>%
+  filter(direction == 'Decrease')%>%
+  pull(featureNumber)
+
+increasingFeatures <- degradationTest%>%
+  filter(direction == 'Increase')%>%
+  pull(featureNumber)
+
+# Filter to only features which change significantly
+degradationPvalues <- degradationLmer%>%
+  select(-c(data, direction))%>%
+  unnest(pvals)%>%
+  ungroup()%>%
+  mutate(fdr = p.adjust(pvals, method = 'BH'))%>%
+  filter(fdr < 0.05)
+
+# 752 features significantly decrease from T0 to TF (10.8% of plant metabolites were labile)
+sigDecrease <- degradationPvalues%>%
+  filter(featureNumber %in% decreasingFeatures)%>%
+  pull(featureNumber)
+
+# 262 features significantly increase from T0 to TF
+sigIncrease <- degradationPvalues%>%
+  filter(featureNumber %in% increasingFeatures)%>%
+  pull(featureNumber)
+
+
+
+
+# MS -- Stats - counting how many of each plants metabolites were labile --------
+#unburned metabolites
+intersect(hk, sigDecrease)%>%
+  length()
+
+intersect(hkBurned, sigDecrease)%>%
+  length()
+
+intersect(gg, sigDecrease)%>%
+  length()
+
+intersect(ggBurned, sigDecrease)%>%
+  length()
+
+
+intersect(mi, sigDecrease)%>%
+  length()
+
+intersect(miBurned, sigDecrease)%>%
+  length()
+
+combined <- unique(c(hk, gg, mi))
+
+combinedBurned <- unique(c(hkBurned, ggBurned, miBurned))
+
+
+
+#Counting conglomerate number of plants
+intersect(combined, sigDecrease)%>%
+  length()
+
+intersect(combinedBurned, sigDecrease)%>%
+  length()
+
+intersect(intersect(combinedBurned, combined), sigDecrease)%>%
+  length()
+
+
+
+
+# MS -- Visualizations - decreased xic in remin ---------------------------
+reminWdf <- msWdf%>%
+  filter(species == 'DOM',
+         featureNumber %in% allPlantMetabolites)%>%
+  left_join(siriusRaw%>%
+              select(featureNumber, C:P), by = 'featureNumber')%>%
+  mutate(activity = case_when(featureNumber %in% sigDecrease ~ 'labile',
+                              featureNumber %in% sigIncrease ~ 'acumulite',
+                              TRUE ~ 'recalcitrant'))%>%
+  group_by(uniqueID, replicate, treatment, loading, activity, timepoint)%>%
+  mutate(p2c = P/C,
+         n2c = N/C,
+         o2c = O/C,
+         h2c = H/C,
+         propXic = xic/sum(xic),
+         NOSC = (-((4*C + H - 3*N - 2*O + 5*P - 2*S)/C)+4),
+         NOSC = ifelse(NOSC <= -4 | NOSC >= 4 , NA_real_, NOSC),
+         # x = xic*C,
+         # weight = x/sum(x, na.rm = TRUE),
+         gCOX = (60.3) - 28.5*NOSC,
+         weightN2c = n2c*propXic,
+         weightP2c = p2c*propXic,
+         weightO2c = o2c*propXic,
+         weightH2c = h2c*propXic,
+         weightNOSC = NOSC*propXic,
+         weightGcox = gCOX*propXic)%>%
+  ungroup()
+
+decreaseDf <- reminWdf%>%
+  filter(activity == 'labile')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  # mutate(logXic = log10(xic))%>%
+  select(treatment, timepoint, replicate, loading, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = xic)%>%
+  mutate(deltaXic = T0-TF,
+         logXic = log10(deltaXic),
+         loading = as.numeric(loading))
+
+
+pdf('./darkRemin/plots/individualPlantLabileDecrease.pdf', width = 15, height = 10)
+decreaseDf%>%
+  ggplot(aes(loading, logXic, color = treatment)) +
+  geom_point(size = 6) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  scale_x_log10() +
+  # facet_wrap(~loading) +
+  genTheme() +
+  labs(y = bquote(atop('Decreased metabolite', 'intensity between timepoints')), x = 'Loading')
+
+reminWdf%>%
+  filter(activity == 'labile',
+         featureNumber %in% hk | featureNumber %in% hkBurned)%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(loading = as.numeric(loading))%>%
+  select(treatment, timepoint, replicate, loading, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = xic)%>%
+  mutate(deltaXic = T0-TF,
+         logXic = log10(deltaXic))%>%
+  ggplot(aes(loading, logXic, color = treatment)) +
+  geom_point(size = 6) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  scale_x_log10() +
+  # facet_wrap(~loading) +
+  genTheme() +
+  labs(y = bquote(atop('Decreased metabolite', 'intensity between timepoints')), x = 'Loading')
+
+reminWdf%>%
+  filter(activity == 'labile',
+         featureNumber %in% gg | featureNumber %in% ggBurned)%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(loading = as.numeric(loading))%>%
+  select(treatment, timepoint, replicate, loading, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = xic)%>%
+  mutate(deltaXic = T0-TF,
+         logXic = log10(deltaXic))%>%
+  ggplot(aes(loading, logXic, color = treatment)) +
+  geom_point(size = 6) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  scale_x_log10() +
+  # facet_wrap(~loading) +
+  genTheme() +
+  labs(y = bquote(atop('Decreased metabolite', 'intensity between timepoints')), x = 'Loading')
+
+reminWdf%>%
+  filter(activity == 'labile')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(loading = as.numeric(loading))%>%
+  select(treatment, timepoint, replicate, loading, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = xic)%>%
+  mutate(deltaXic = T0-TF,
+         logXic = log10(deltaXic))%>%
+  ggplot(aes(loading, logXic, color = treatment)) +
+  geom_point(size = 6) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  scale_x_log10() +
+  # facet_wrap(~loading) +
+  genTheme() +
+  labs(y = bquote(atop('Decreased metabolite', 'intensity between timepoints')), x = 'Loading')
+dev.off()
+
+
+# MS -- Stats - decreased SAMPLE intensity explained by elements and NOSC ----------
+decreaseVsElements <- decreaseDf%>%
+  select(treatment, replicate, loading, logXic)%>%
+  left_join(solubleMetaboliteElements%>%
+              filter(timepoint == 'T0')%>%
+              select(uniqueID, replicate, treatment, loading, weightNOSC, weightN2c, weightP2c, weightH2c, weightO2c),
+            by = c('treatment', 'replicate', 'loading'))%>%
+  filter(!is.na(logXic))
+  
+
+lmTest <- lm(logXic ~ weightNOSC + weightN2c + weightP2c + weightH2c + weightO2c, data = decreaseVsElements)
+
+# Using dredge for parameterization
+# AICc < 2 to select parameters to use
+options(na.action = na.fail)
+MuMIn::dredge(lmTest)
+
+lm(logXic ~ weightNOSC + weightN2c + weightP2c + weightH2c + weightO2c, data = decreaseVsElements)%>%
+  summary()
+
+
+# MS -- Stats - decreased METABOLITE intensity explained by element --------
+decreaseMetabolites <- reminWdf%>%
+  filter(activity == 'labile')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  select(treatment, featureNumber, timepoint, replicate, loading, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = xic)%>%
+  mutate(deltaXic = T0-TF,
+         logXic = log10(deltaXic + 1))%>%
+  filter(!is.na(logXic))
+
+
+modelingMetaboliteLability <- msWdf%>%
+  filter(species == 'DOM',
+         timepoint == 'T0',
+         featureNumber %in% allPlantMetabolites)%>%
+  left_join(siriusRaw%>%
+              select(featureNumber, C:P), by = 'featureNumber')%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  mutate(p2c = P/C,
+         n2c = N/C,
+         o2c = O/C,
+         h2c = H/C,
+         propXic = xic/sum(xic),
+         NOSC = (-((4*C + H - 3*N - 2*O + 5*P - 2*S)/C)+4),
+         NOSC = ifelse(NOSC <= -4 | NOSC >= 4 , NA_real_, NOSC),
+         # x = xic*C,
+         # weight = x/sum(x, na.rm = TRUE),
+         gCOX = (60.3) - 28.5*NOSC,
+         weightN2c = n2c*propXic,
+         weightP2c = p2c*propXic,
+         weightO2c = o2c*propXic,
+         weightH2c = h2c*propXic,
+         weightNOSC = NOSC*propXic,
+         weightGcox = gCOX*propXic)%>%
+  ungroup()%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  filter(n2c < 1)%>%
+  select(-logXic)%>%
+  inner_join(decreaseMetabolites,
+             by = c('featureNumber', 'treatment', 'replicate', 'loading'))
+
+metabolitelmTest <- lm(logXic ~ weightNOSC + weightN2c + weightP2c + weightH2c + weightO2c, data = modelingMetaboliteLability)
+
+# Using dredge for parameterization
+# AICc < 2 to select parameters to use
+MuMIn::dredge(metabolitelmTest)
+
+lm(logXic ~ weightNOSC + weightN2c + weightP2c + weightH2c + weightO2c, data = modelingMetaboliteLability)%>%
+  summary()
+
+# MS -- Visualization - proportion of soluble xic that is labile ----------------------------
+reminWdf%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  mutate(ra = xic/sum(xic))%>%
+  ungroup()%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint, activity)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  filter(timepoint == 'T0',
+         activity == 'labile')%>%
+  ggplot(aes(loading, ra, color = treatment)) +
+  geom_point(size = 6) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  # facet_wrap(~loading) +
+  genTheme()
+
+
+# MS -- Visualizations - labile vs specific growth rate --------------------------------------
+pdf('./darkRemin/plots/reminLabileVsSgr.pdf', width = 12, height = 10)
+reminWdf%>%
+  filter(activity == 'labile')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  # mutate(logXic = log10(xic))%>%
+  select(treatment, timepoint, replicate, loading, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = xic)%>%
+  mutate(deltaXic = T0-TF,
+         logDeltaXic = log10(deltaXic))%>%
+  left_join(sgrDf%>%
+              mutate(replicate = as.character(replicate)), by = c('replicate', 'loading', 'treatment'))%>%
+  group_by(treatment, loading)%>%
+  mutate(n = 1,
+         n = sum(n),
+         xerr = sd(logDeltaXic)/sqrt(n),
+         yerr = sd(sgr)/sqrt(n))%>%
+  summarize_if(is.numeric, mean, na.rm = TRUE)%>%
+  ungroup()%>%
+  unite(color, c(treatment, loading), sep = '_', remove = FALSE)%>%
+  ggplot(aes(logDeltaXic, sgr, color = treatment)) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  geom_point(aes(color = color), size = 6) +
+  scale_color_manual(values = c(treatmentColors, fullGradient5)) +
+  geom_errorbar(aes(ymin = sgr - yerr, ymax = sgr + yerr), linewidth = 2) +
+  geom_errorbarh(aes(xmin = logDeltaXic - xerr, xmax = logDeltaXic + xerr), linewidth = 2) +
+  # facet_wrap(~loading) +
+  genTheme() +
+  labs(y = 'specific growth rate', x = 'Decreased metabolite intensity between timepoints') +
+  theme(legend.position = 'None')
+dev.off()
+
+
+# MS -- Visualization -- psuedo microbial growth efficiency ---------------
+pdf('./darkRemin/plots/psuedoMicrobialGrowthEfficiency.pdf', width = 15, height = 10)
+reminWdf%>%
+  filter(activity == 'labile',
+         treatment != 'Inorganic')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  select(treatment, timepoint, replicate, loading, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = xic)%>%
+  mutate(deltaXic = T0-TF,
+         logDeltaXic = log10(deltaXic))%>%
+  left_join(sgrDf%>%
+              mutate(replicate = as.character(replicate)), by = c('replicate', 'loading', 'treatment'))%>%
+  mutate(growthEfficiency = sgr/deltaXic)%>%
+  ggplot(aes(loading, growthEfficiency, color = treatment)) +
+  geom_point(stat = 'identity', size = 5) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = c('#00D1FF', '#47704A', '#292F30')) +
+  scale_y_log10() +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop('Carbon Utilization Efficiency (CUE)', frac(paste(Delta, ' Specific growth rate'), 
+                                                                                            paste(Delta, ' metabolite utilization'))))) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25))
+dev.off()
+
+# MS -- Visualizations - changing elemental composition of bottles --------
+elementState <- reminWdf%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint, activity)%>%
+  filter(n2c < 1)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))
+
+elementState%>%
+  filter(timepoint == 'T0',
+         activity != 'acumulite',
+         loading %in% c(0.01, 0.1),
+         treatment != 'Inorganic')%>%
+  mutate(loading = as.factor(loading),
+         loading = fct_relevel(loading, '0.01', '0.1'))%>%
+  ggplot(aes(loading, weightO2c, fill = treatment)) +
+  scale_fill_manual(values = unburnBurnColors) +
+  geom_violin() +
+  geom_point(color = 'white') +
+  facet_wrap(~activity, ncol = 2) +
+  genTheme()
+
+elementState%>%
+  filter(timepoint == 'T0',
+         activity == 'labile',
+         loading %in% c(0, 0.01, 0.1))%>%
+  mutate(loading = as.factor(loading),
+        loading = fct_relevel(loading, '0', '0.01', '0.1'))%>%
+  ggplot(aes(loading, weightN2c, fill = treatment)) +
+  scale_fill_manual(values = treatmentColors) +
+  geom_violin() +
+  geom_point(color = 'white') +
+  facet_wrap(~activity, ncol = 2) +
+  genTheme()
+
+elementState%>%
+  filter(timepoint == 'T0',
+         activity == 'labile',
+         loading %in% c(0, 0.01, 0.1))%>%
+  mutate(loading = as.factor(loading),
+         loading = fct_relevel(loading, '0', '0.01', '0.1'))%>%
+  ggplot(aes(loading, weightO2c, fill = treatment)) +
+  scale_fill_manual(values = treatmentColors) +
+  geom_violin() +
+  geom_point(color = 'white') +
+  facet_wrap(~activity, ncol = 2) +
+  genTheme()
+
+elementState%>%
+  filter(timepoint == 'T0',
+         activity == 'labile',
+         loading %in% c(0, 0.01, 0.1))%>%
+  mutate(loading = as.factor(loading),
+         loading = fct_relevel(loading, '0', '0.01', '0.1'))%>%
+  ggplot(aes(loading, weightP2c, fill = treatment)) +
+  scale_fill_manual(values = treatmentColors) +
+  geom_violin() +
+  geom_point(color = 'white') +
+  facet_wrap(~activity, ncol = 2) +
+  genTheme()
+
+elementState%>%
+  filter(timepoint == 'T0',
+         activity == 'labile',
+         loading %in% c(0, 0.01, 0.1))%>%
+  mutate(loading = as.factor(loading),
+         loading = fct_relevel(loading, '0', '0.01', '0.1'))%>%
+  ggplot(aes(loading, weightH2c, fill = treatment)) +
+  scale_fill_manual(values = treatmentColors) +
+  geom_violin() +
+  geom_point(color = 'white') +
+  facet_wrap(~activity, ncol = 2) +
+  genTheme()
+
+
+
+
+
+
+
+
+# #                                              16s Amplicon analysis --------
+
+
+
+
+
+# 16s - Cleaning -- minimum removal ----------------------------------------------------------------
 
 
