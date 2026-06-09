@@ -14,7 +14,7 @@ library(ape)
 #Stats packages
 library(lme4)
 library(emmeans)
-
+library(mgcv)
 
 
 # Loading -- writing and setting functions --------------------------------
@@ -84,6 +84,9 @@ setwd("~/Documents/GitHub/pyroRemins/data")
 
 
 # Loading -- Dataframes ---------------------------------------------------
+# Nutrients
+nutrientsRaw <- read_xls('~/Documents/Wall_251205.xls')
+
 # FCM data
 # fcmMetadata <- read_csv('./darkRemin/raw/FCM/FCMSampleList.csv')%>%
 #   select(-c(FullCode, `Code...3`, Experiment))%>%
@@ -117,6 +120,14 @@ asvRaw <- read_tsv('./darkRemin/raw/16s/ASV_table.tsv')
 
 asvTaxonomy <- read_tsv('./darkRemin/raw/16s/ASV_tax_species.silva_138_2.tsv')
 
+asvMetadata <- read_csv('./darkRemin/raw/16s/ampliconMetadata.csv')%>%
+  rename(sampleCode = Code, 
+         uniqueID = `MGAL sample label`,
+         loading = Concentration,
+         replicate = Replicate,
+         timepoint = Timepoint,
+         collectionDate = CollectionDate)%>%
+  select(uniqueID, sampleCode, collectionDate)
 
 # Metabolomics Data
 msAll <- read_csv('./darkRemin/raw/Metabolomics/cleanedMSData.csv')
@@ -147,6 +158,16 @@ siriusRaw <- read_tsv('./darkRemin/analysis/formula_identifications.tsv')%>%
          N = replace_na(N,0),
          P = replace_na(P,0))
 
+canopusRaw <- read_tsv('darkRemin/analysis/canopus_structure_summary.tsv')%>%
+  rename(featureNumber = 'mappingFeatureId')
+
+classyFireDf <- canopusRaw%>%
+  select(featureNumber, `ClassyFire#class`, `ClassyFire#superclass`, `ClassyFire#subclass`, `ClassyFire#level 5`)%>%
+  rename(class = 2,
+         superclass = 3,
+         subclass = 4,
+         deep = 5)
+
 # Set -- seed -------------------------------------------------------------
 
 set.seed(112485910)
@@ -164,6 +185,19 @@ fullGradient5 <- c(burnedGradient5, controlColor, inorganicGradient, unburnedGra
 
 treatmentColors <- c('#00D1FF', '#562E5B', '#47704A', '#292F30')
 unburnBurnColors <- c('#47704A', '#292F30')
+
+
+# #                                                    Nutrients data --------
+nutrientsWdf <- nutrientsRaw%>%
+  rename(uniqueID = Sample)%>%
+  left_join(msMetadata, by = 'uniqueID')%>%
+  select(-fileName)%>%
+  separate(sampleCode, c('experiment', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  mutate(treatment = case_when(treatment == 'I' ~ 'Inorganic',
+                               treatment == 'C' ~ 'Control',
+                               treatment == 'B' ~ 'Burned',
+                               treatment == 'U' ~ 'Unburned'))
+
 
 #                                                    Flow cytometry analysis ------------------------
 
@@ -824,8 +858,8 @@ plantElementalCompTukey%>%
   mutate(fdr = p.adjust(adj.p.value, method = 'BH'))
   
 
-#                                              Visualizations and stats of remineralization bottles --------
-# MS -- Stats - expectation for lability of dissolved metabolites  --------
+#                                              Mass spec of remineralization bottles --------
+# MS -- Visualizations - expectation for lability of dissolved metabolites at T0  --------
 solubleMetaboliteElements <- msWdf%>%
   filter(species == 'DOM',
          timepoint == 'T0',
@@ -907,10 +941,34 @@ solubleMetaboliteElements%>%
 dev.off()
 
 
-# MS -- Stats - lmer elements between treatments --------------------------
+# MS -- Stats - lmer elements between treatments at T0 --------------------------
+solubleElementLmer <- solubleMetaboliteElements%>%
+  select(replicate, treatment, loading, timepoint, weightNOSC, weightN2c, weightP2c, weightO2c, weightH2c)%>%
+  pivot_longer(weightNOSC:weightH2c, names_to = 'variable', values_to = 'values')%>%
+  filter(timepoint == 'T0')%>%
+  group_by(variable)%>%
+  nest()%>%
+  mutate(lmer = map(data, ~lmer(values ~ treatment + (1|loading), data = .x)%>%
+                      car::Anova()),
+         emmeans = map(data, ~lmer(values ~ treatment + (1|loading), data = .x)%>%
+           emmeans(pairwise ~ treatment, adjust = "tukey")%>%
+             summary()%>%
+             as.data.frame(.$contrasts)))
+  
 
-solubleMetaboliteElements%>%
-  select()
+solubleElementLmer%>%
+  unnest(lmer)%>%
+  ungroup()%>%
+  mutate(lmerFDR = p.adjust(`Pr(>Chisq)`, method = 'BH'))
+
+solubleElementsReportTable <- solubleElementLmer%>%
+  unnest(lmer)%>%
+  ungroup()%>%
+  mutate(lmerFDR = p.adjust(`Pr(>Chisq)`, method = 'BH'))%>%
+  select(variable, Chisq, Df, `Pr(>Chisq)`, lmerFDR, emmeans)%>%
+  unnest(emmeans)%>%
+  ungroup()%>%
+  mutate(emmeansFDR = p.adjust(p.value, method = 'BH'))
 
 # MS -- Stats - lmer remineralization T0-TF ------------------------------
 # Out of the 9,827 observed plant metabolites, 6,962 were observable at any concentration once dissolved in seawater
@@ -1261,8 +1319,8 @@ dev.off()
 # MS -- Visualization -- psuedo microbial growth efficiency ---------------
 pdf('./darkRemin/plots/psuedoMicrobialGrowthEfficiency.pdf', width = 15, height = 10)
 reminWdf%>%
-  filter(activity == 'labile',
-         treatment != 'Inorganic')%>%
+  filter(activity == 'labile')%>%
+         # treatment != 'Inorganic')%>%
   mutate(treatment = as.factor(treatment),
          treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
   group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
@@ -1278,7 +1336,8 @@ reminWdf%>%
   ggplot(aes(loading, growthEfficiency, color = treatment)) +
   geom_point(stat = 'identity', size = 5) +
   stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
-  scale_color_manual(values = c('#00D1FF', '#47704A', '#292F30')) +
+  # scale_color_manual(values = c('#00D1FF', '#47704A', '#292F30')) +
+  scale_color_manual(values = treatmentColors) +
   scale_y_log10() +
   genTheme() +
   labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop('Carbon Utilization Efficiency (CUE)', frac(paste(Delta, ' Specific growth rate'), 
@@ -1368,6 +1427,51 @@ elementState%>%
 
 
 
+
+# MS -- Visualizations -- degraded metabolite structures ------------------
+decreasedStructures <- reminWdf%>%
+  filter(activity == 'labile')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  left_join(classyFireDf, by = 'featureNumber')
+
+decreasedStructures%>%
+  filter(timepoint == 'T0')%>%
+  select(replicate, treatment, loading, timepoint, collectionDate, superclass, xic)%>%
+  group_by(replicate, treatment, loading, timepoint, collectionDate, superclass)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  ggplot(aes(treatment, xic, fill = treatment)) +
+  geom_violin() +
+  geom_point(color = 'white') +
+  scale_fill_manual(values = treatmentColors) +
+  facet_wrap(~superclass, scales = 'free_y') +
+  genTheme() +
+  scale_y_log10()
+    
+  
+decreasedStructures%>%
+  filter(timepoint == 'T0')%>%
+  group_by(uniqueID, replicate, treatment, loading, timepoint, activity, superclass)%>%
+  filter(n2c < 1)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  ggplot(aes(treatment, weightNOSC, fill = treatment)) +
+  scale_fill_manual(values = treatmentColors) +
+  geom_violin() +
+  geom_point(color = 'white') +
+  # scale_y_log10() +
+  facet_wrap(~superclass, scales = 'free_y') +
+  genTheme() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 9))
+  
+  
+
+
+
+
 # #                                              16s Amplicon analysis --------
 
 
@@ -1382,6 +1486,17 @@ asvUnclean <- asvRaw%>%
               select(ASV_ID, taxonomy),
             by = 'ASV_ID')%>%
   select(uniqueID, taxonomy, reads)%>%
-  filter(uniqueID %like% 'Py%')
+  filter(uniqueID %like% 'Py%')%>%
+  left_join(asvMetadata, by = 'uniqueID')%>%
+  separate(sampleCode, c('experiment', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  mutate(treatment = case_when(treatment == 'I' ~ 'Inorganic',
+                               treatment == 'C' ~ 'Control',
+                               treatment == 'B' ~ 'Burned',
+                               treatment == 'U' ~ 'Unburned',
+                               treatment == 'S' ~ 'Seawater'))
+  
+
+
+
   
 
