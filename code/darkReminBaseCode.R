@@ -85,7 +85,18 @@ setwd("~/Documents/GitHub/pyroRemins/data")
 
 # Loading -- Dataframes ---------------------------------------------------
 # Nutrients
-nutrientsRaw <- read_xls('~/Documents/Wall_251205.xls')
+nutrientsRaw <- read_xls('./darkRemin/raw/nutrients/nutrients.xls')
+
+nutrientsMetada <- read_csv('./darkRemin/raw/nutrients/nutrientMetadata.csv')%>%
+  select(`Sample Number`, Code)%>%
+  rename(uniqueID = 1,
+         sampleCode = 2)%>%
+  separate(sampleCode, c('experiment', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  mutate(treatment = case_when(treatment == 'I' ~ 'Inorganic',
+                               treatment == 'C' ~ 'Control',
+                               treatment == 'B' ~ 'Burned',
+                               treatment == 'U' ~ 'Unburned'))%>%
+  filter(uniqueID != 'R49')
 
 # FCM data
 # fcmMetadata <- read_csv('./darkRemin/raw/FCM/FCMSampleList.csv')%>%
@@ -188,15 +199,43 @@ unburnBurnColors <- c('#47704A', '#292F30')
 
 
 # #                                                    Nutrients data --------
+
+# Nutrients -- Cleaning - adding in metadata to the nutrients data --------
 nutrientsWdf <- nutrientsRaw%>%
   rename(uniqueID = Sample)%>%
-  left_join(msMetadata, by = 'uniqueID')%>%
-  select(-fileName)%>%
-  separate(sampleCode, c('experiment', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
-  mutate(treatment = case_when(treatment == 'I' ~ 'Inorganic',
-                               treatment == 'C' ~ 'Control',
-                               treatment == 'B' ~ 'Burned',
-                               treatment == 'U' ~ 'Unburned'))
+  mutate(uniqueID = gsub('R', '', uniqueID),
+         r = 'R')%>%
+  unite(uniqueID, c(r, uniqueID), sep = '')%>%
+  left_join(nutrientsMetada, by = 'uniqueID')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))
+
+startingNitrogen <- nutrientsWdf%>%
+  filter(timepoint == 'T0')%>%
+  select(treatment, loading, replicate, `Total N`)
+
+
+# Nutrients -- visualizations -- T0 nutrients -----------------------------
+
+pdf('./darkRemin/plots/T0Nutrients.pdf', width = 15, height = 10)
+nutrientsWdf%>%
+  filter(timepoint == 'T0')%>%
+  ggplot(aes(loading, `Total P`, color = treatment)) +
+  geom_point(stat = 'identity', size = 5) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  scale_y_log10() +
+  genTheme()
+
+nutrientsWdf%>%
+  filter(timepoint == 'T0')%>%
+  ggplot(aes(loading, `Total N`, color = treatment)) +
+  geom_point(stat = 'identity', size = 5) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  scale_color_manual(values = treatmentColors) +
+  scale_y_log10() +
+  genTheme()
+dev.off()
 
 
 #                                                    Flow cytometry analysis ------------------------
@@ -213,7 +252,9 @@ fcmClean <- fcmRaw%>%
          treatment = as.factor(treatment),
          treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned', 'Burned'))%>%
   unite(color, c(treatment, loading), sep = '_', remove = FALSE)%>%
-  left_join(fcmDate, by = 'timepoint')
+  left_join(fcmDate, by = 'timepoint')%>%
+  left_join(startingNitrogen%>%
+              mutate(replicate = as.numeric(replicate)), by = c('treatment', 'loading', 'replicate'))
 
 
 pdf('./darkRemin/plots/fcm.pdf', width = 15, height = 10)
@@ -889,7 +930,8 @@ solubleMetaboliteElements <- msWdf%>%
   summarize_if(is.numeric, sum, na.rm = TRUE)%>%
   ungroup()%>%
   mutate(treatment = as.factor(treatment),
-         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  left_join(startingNitrogen, by = c('treatment', 'loading' , 'replicate'))
 
 pdf('./darkRemin/plots/solubleMetaboliteNOSC.pdf', width = 15, height = 10)
 solubleMetaboliteElements%>%
@@ -1466,17 +1508,9 @@ decreasedStructures%>%
   facet_wrap(~superclass, scales = 'free_y') +
   genTheme() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 9))
-  
-  
-
-
 
 
 # #                                              16s Amplicon analysis --------
-
-
-
-
 
 # 16s - Cleaning -- minimum removal ----------------------------------------------------------------
 asvUnclean <- asvRaw%>%
@@ -1493,8 +1527,17 @@ asvUnclean <- asvRaw%>%
                                treatment == 'C' ~ 'Control',
                                treatment == 'B' ~ 'Burned',
                                treatment == 'U' ~ 'Unburned',
-                               treatment == 'S' ~ 'Seawater'))
-  
+                               treatment == 'S' ~ 'Seawater'))%>%
+  group_by(uniqueID)%>%
+  mutate(ra = reads/sum(reads))%>%
+  ungroup()
+
+asvWdf <- asvUnclean%>%
+  select(-reads)
+
+
+# 16s - Visualization --  -------------------------------------------------
+
 
 
 
