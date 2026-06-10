@@ -140,6 +140,10 @@ asvMetadata <- read_csv('./darkRemin/raw/16s/ampliconMetadata.csv')%>%
          collectionDate = CollectionDate)%>%
   select(uniqueID, sampleCode, collectionDate)
 
+
+# 16s Weighted Unifrac distances
+unifracRaw <- read_tsv('./darkRemin/raw/16s/weightedUnifrac.tsv')
+
 # Metabolomics Data
 msAll <- read_csv('./darkRemin/raw/Metabolomics/cleanedMSData.csv')
 
@@ -178,6 +182,7 @@ classyFireDf <- canopusRaw%>%
          superclass = 3,
          subclass = 4,
          deep = 5)
+
 
 # Set -- seed -------------------------------------------------------------
 
@@ -252,9 +257,9 @@ fcmClean <- fcmRaw%>%
          treatment = as.factor(treatment),
          treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned', 'Burned'))%>%
   unite(color, c(treatment, loading), sep = '_', remove = FALSE)%>%
-  left_join(fcmDate, by = 'timepoint')%>%
-  left_join(startingNitrogen%>%
-              mutate(replicate = as.numeric(replicate)), by = c('treatment', 'loading', 'replicate'))
+  left_join(fcmDate, by = 'timepoint')
+  # left_join(startingNitrogen%>%
+  #             mutate(replicate = as.numeric(replicate)), by = c('treatment', 'loading', 'replicate'))
 
 
 pdf('./darkRemin/plots/fcm.pdf', width = 15, height = 10)
@@ -1528,15 +1533,169 @@ asvUnclean <- asvRaw%>%
                                treatment == 'B' ~ 'Burned',
                                treatment == 'U' ~ 'Unburned',
                                treatment == 'S' ~ 'Seawater'))%>%
+  group_by(taxonomy)%>%
+  filter(sum(reads > 0) >= 3)%>%
+  ungroup()%>%
   group_by(uniqueID)%>%
   mutate(ra = reads/sum(reads))%>%
   ungroup()
 
+
+
 asvWdf <- asvUnclean%>%
-  select(-reads)
+  select(-reads)%>%
+  group_by(taxonomy, treatment, loading, replicate, timepoint)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(asin = asin(sqrt(ra)))
+
+asvUnclean%>%
+  pull(taxonomy)%>%
+  unique()%>%
+  length()
+
+asvTF <- asvWdf%>%
+  filter(timepoint != 'T0',
+         treatment != 'Seawater')%>%
+  separate(taxonomy, c('Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'Species_exact', 'ASV_ID'), 
+           remove = FALSE, sep = ';')
+
+# 16s - Visualization -- asv PCoA -------------------------------------------------
+seawaterPcoa <- asvWdf%>%
+  select(taxonomy, treatment, loading, replicate, timepoint, asin)%>%
+  unite(sample, c('treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  pivot_wider(names_from = 'taxonomy', values_from = asin)%>%
+  column_to_rownames(var = 'sample')%>%
+  vegdist()%>%
+  pcoa()
 
 
-# 16s - Visualization --  -------------------------------------------------
+pdf('./darkRemin/plots/16sSeawaterPCoA.pdf', width = 15, height = 10)
+seawaterPcoa$vectors%>%
+  as.data.frame()%>%
+  rownames_to_column(var = "sample")%>%
+  separate(sample, c('treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned', 'Burned'))%>%
+  ggplot(., aes(x = Axis.1, y = Axis.2, color = treatment)) +
+  geom_point(size = 8) +
+  scale_color_manual(values = c(treatmentColors, 'deepskyblue4')) +
+  theme(
+    panel.background = element_rect(fill = "transparent"), # bg of the panel
+    plot.background = element_rect(fill = "transparent", color = NA), # bg of the plot
+    panel.grid.major.y = element_line(size = 0.2, linetype = 'solid',colour = "gray"), # get rid of major grid
+    panel.grid.major.x = element_line(size = 0.2, linetype = 'solid',colour = "gray"), # get rid of minor grid
+    legend.background = element_rect(fill = "transparent"), # get rid of legend bg
+    legend.box.background = element_rect(fill = "transparent"), # get rid of legend panel bg
+    legend.text = element_text(face = "italic"),
+    axis.text = element_text(size = 25),
+    axis.title = element_text(size = 25)) +
+  xlab(str_c("Axis 1", " (", round(seawaterPcoa$values$Relative_eig[1], digits = 4)*100, "%)", sep = "")) +
+  ylab(str_c("Axis 2", " (", round(seawaterPcoa$values$Relative_eig[2], digits = 4)*100, "%)", sep = ""))
+dev.off()
+
+asvPcoaDf <- asvWdf%>%
+  filter(treatment != 'Seawater')%>%
+  select(taxonomy, treatment, loading, replicate, timepoint, asin)%>%
+  unite(sample, c('treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  pivot_wider(names_from = 'taxonomy', values_from = asin)%>%
+  column_to_rownames(var = 'sample')%>%
+  vegdist()%>%
+  pcoa()
+
+pdf('./darkRemin/plots/16sPcoa.pdf', width = 15, height = 10)
+asvPcoaDf$vectors%>%
+  as.data.frame()%>%
+  rownames_to_column(var = "sample")%>%
+  separate(sample, c('treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
+  unite(color, c(treatment, loading), sep = '_', remove = FALSE)%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned', 'Burned'))%>%
+  ggplot(., aes(x = Axis.1, y = Axis.2)) +
+  geom_point(aes(color = color), size = 8) +
+  geom_point(aes(color = treatment), size = 5) +
+  scale_color_manual(values = c(treatmentColors, fullGradient5)) +
+  theme(
+    panel.background = element_rect(fill = "transparent"), # bg of the panel
+    plot.background = element_rect(fill = "transparent", color = NA), # bg of the plot
+    panel.grid.major.y = element_line(size = 0.2, linetype = 'solid',colour = "gray"), # get rid of major grid
+    panel.grid.major.x = element_line(size = 0.2, linetype = 'solid',colour = "gray"), # get rid of minor grid
+    legend.background = element_rect(fill = "transparent"), # get rid of legend bg
+    legend.box.background = element_rect(fill = "transparent"), # get rid of legend panel bg
+    legend.text = element_text(face = "italic"),
+    axis.text = element_text(size = 25),
+    axis.title = element_text(size = 25)) +
+  xlab(str_c("Axis 1", " (", round(asvPcoaDf$values$Relative_eig[1], digits = 4)*100, "%)", sep = "")) +
+  ylab(str_c("Axis 2", " (", round(asvPcoaDf$values$Relative_eig[2], digits = 4)*100, "%)", sep = ""))
+dev.off()
+
+
+# 16s - Stats -- PERMANOVA ------------------------------------------------
+microbePermanovaDf <- asvWdf%>%
+  filter(treatment != 'Seawater')%>%
+  select(taxonomy, treatment, loading, replicate, timepoint, asin)%>%
+  pivot_wider(names_from = 'taxonomy', values_from = asin)
+
+microbePermanovaDf%>%
+  adonis2(.[5:ncol(.)] ~ treatment*timepoint, data = ., distance = 'bray')
+
+
+# 16s - Visualization -- weighted unifrac PCoA -------------------------------------------------
+unifracClean <- unifracRaw%>%
+  filter(SubjectID1 %like% 'Py%',
+         SubjectID2 %like% 'Py%')%>%
+  select(-c(1, Group1, Group2))
+
+unifracTail <- unifracClean%>%
+  rename(SubjectID2 = 1,
+         SubjectID1 = 2)
+
+unifracCombined <- unifracClean%>%
+  bind_rows(unifracTail)%>%
+  unique()%>%
+  pivot_wider(names_from = 'SubjectID2', values_from ='Distance')%>%
+  column_to_rownames(var = 'SubjectID1')
+  
+
+unifracCombined[is.na(unifracCombined)] <- 1
+
+unifracPcoa <- unifracCombined%>%
+  nmds()
+
+plot(unifracPcoa)
+
+
+# 16s - Visualization -- sum relative abundance ---------------------------
+microbeClass <- asvTF%>%
+  group_by(Class, treatment, loading, replicate, timepoint)%>%
+  mutate(Class = case_when(max(ra) < 0.05 ~ 'other',
+                           is.na(Class) ~ 'other',
+                           TRUE ~ Class))%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  group_by(Class)%>%
+  filter(sum(ra) > 0)%>%
+  ungroup()%>%
+  select(-asin)%>%
+  pivot_wider(names_from = 'Class', values_from = 'ra')%>% # doing this so that we can get zero values for when a class doesn't appear in one of the replicates
+  pivot_longer(Alphaproteobacteria:other, names_to = 'Class', values_to = 'ra')%>%
+  mutate(ra = replace_na(ra, 0))%>% # replacing all NA values in ra with 0
+  group_by(Class,  treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, mean)%>%
+  ungroup()
+
+pdf('./darkRemin/plots/16sClassBarplots.pdf', width = 16, height = 8)
+microbeClass%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic'))%>%
+  ggplot(aes(loading, ra, fill = Class)) +
+  geom_bar(stat = 'identity', position = 'stack') +
+  facet_wrap(~treatment, scales = 'free_y', nrow = 1) +
+  scale_fill_manual(values = rev(wesanderson::wes_palette('Darjeeling1', 5))) +
+  genTheme() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 12)) +
+  labs(y = "Relative Abundance", x = bquote(Loading ~(g ~mL^-1)))
+dev.off()
 
 
 
