@@ -79,6 +79,7 @@ columns <- c('amplitude',
 
 output.path<- paste0(path, './analysis/')
 
+
 for(f in f.list){
   name <- sub('.txt', '', f)
   name <- paste0(path, name)

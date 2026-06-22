@@ -85,6 +85,8 @@ setwd("~/Documents/GitHub/pyroRemins/data")
 
 
 # Loading -- Dataframes ---------------------------------------------------
+directory <- '~/Documents/GitHub/pyroRemins/data/'
+
 # DOC
 docRaw <- read_xlsx('./darkRemin/raw/DOC/NPOC_TN_251205.xlsx')
 
@@ -187,6 +189,15 @@ classyFireDf <- canopusRaw%>%
          subclass = 4,
          deep = 5)
 
+
+# Oxygen data
+setwd('~/Documents/GitHub/pyroRemins/data/darkRemin/analysis/autoBOD/')
+
+oxyDataRaw <- dir(path = ".", pattern = "*.csv")%>%
+  set_names() %>%
+  map_dfr(read_csv, .id = "filename")
+
+setwd(directory)
 
 # Set -- seed -------------------------------------------------------------
 
@@ -454,6 +465,15 @@ ggplot() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
+
+
+# #                                                    Oxygen Draw --------
+
+# Oxygen -- Visualizations --  --------------------------------------------
+oxWdf <- oxyDataRaw%>%
+  left_join
+
+
 
 #                                                    Mass spectrometry analysis --------------------
 # MS -- Cleaning - minRemoval ---------------------------------------------
