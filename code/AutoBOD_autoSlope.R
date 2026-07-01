@@ -120,9 +120,12 @@ for(f in f.list){
     temp.round$min <- as.numeric(row.names(temp.round))
     
     # Initial linear model
+    # We want to look for when the curve is linearly decreasing and extract the slope
+    # We are using segmented to identify breakpoints where the slope changes so that we can identify the most negative slope
     temp.model <- lm(o2_calc ~ min, data = temp.round)
     
-    # --- Nested tryCatch: try npsi=2, then npsi=1, then full curve ---
+    # Nested tryCatch: try npsi=2, then npsi=1, then full curve ---
+    # npsi is the number of breakpoints that segmented is looking for
     seg.result <- tryCatch({
       list(model = segmented(temp.model, seg.Z = ~min, npsi = 2), npsi = 2)
     }, error = function(e) {
@@ -133,8 +136,9 @@ for(f in f.list){
       })
     })
     
+    # This section handles when segmented does find any breakpoints (either 1 or 2)
     if(!is.null(seg.result)){
-      bp <- seg.result$model$psi[, "Est."]
+      bp <- seg.result$model$psi[, "Est."] # This is identifying the breakpoints from the model bp[1] and bp[2] are breakpoints 1 and 2 respectively
       
       if(seg.result$npsi == 2){
         segments <- list(
@@ -182,7 +186,7 @@ for(f in f.list){
       bp2 <- NA
     }
     
-    # --- Plotting ---
+    # making the plots so we can make sure that the segmented is identifying the correct curve
     plot(temp.round$min, temp.round$o2_calc,
          ylab = 'o2_calc',
          xlab = 'Minutes',

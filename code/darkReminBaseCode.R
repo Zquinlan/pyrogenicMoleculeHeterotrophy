@@ -195,9 +195,22 @@ setwd('~/Documents/GitHub/pyroRemins/data/darkRemin/analysis/autoBOD/')
 
 oxyDataRaw <- dir(path = ".", pattern = "*.csv")%>%
   set_names() %>%
-  map_dfr(read_csv, .id = "filename")
+  map_dfr(read_csv, .id = "filename")%>%
+  mutate(date = gsub('_autoBOD_rates.csv', '', filename))
 
 setwd(directory)
+
+oxyMetadata <- read_csv('./darkRemin/raw/AutoBOD/AutoBODMetadata.csv')%>%
+  select(c(1, 6, 10:ncol(.)))%>%
+  rename(treatment = 1,
+         loading = 2)%>%
+  pivot_longer(3:ncol(.), names_to = 'date', values_to = 'bottle')%>%
+  filter(date %like% '%Carousel')%>%
+  mutate(date = gsub('Run*..', '', date),
+         date = gsub('.Carousel', '', date),
+         year = '2025')%>%
+  separate(date, c('month', 'day'))%>%
+  unite(date, c(year, month, day), sep ='')
 
 # Set -- seed -------------------------------------------------------------
 
@@ -220,6 +233,7 @@ treatmentColors <- c('#00D1FF', '#562E5B', '#47704A', '#292F30')
 unburnBurnColors <- c('#47704A', '#292F30')
 
 gamColors <- c('#292F30', '#562E5B', '#47704A')
+diffColors <- c('#562E5B', '#47704A')
 
 
 
@@ -423,12 +437,45 @@ anova.gam(sgrGAM)
 
 concrvity(sgrGAM)
 
+
+# FCM -- Stats - GAM slope changes specific growth rate -------------------
+sgrd1 <- derivatives(sgrGAM, type = "central", order = '1', n = 80)
+
+sgrd2 <- derivatives(sgrGAM, type = "central", order = '2', n = 80)
+
+#This will identify where there are peaks or troughs in the slope (first derivative)
+# So when there is a peak or a trough that means that the rate of the slope is changing. ie. it was increasing faster and now it is increasing slower
+sgrSlopeChanges <- sgrd1 %>%
+  mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
+  group_by(.smooth) %>%
+  mutate(difference = .derivative - lag(.derivative),
+         slope_change = sign(difference) != lag(sign(difference)),
+         loading = 10^loadingLog)%>%
+  filter(slope_change == TRUE)
+
+sgrInflectionPoints <- sgrd2%>%
+  mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
+  group_by(.smooth) %>%
+  mutate(difference = .derivative - lag(.derivative),
+         slope_change = sign(difference) != lag(sign(difference)),
+         loading = 10^loadingLog)%>%
+  filter(slope_change == TRUE,
+         significant == TRUE)
+
 # FCM -- Visualizations -- GAM sgr ----------------------------------------
 draw(sgrGAM)
 
 # Model predictions
-sgrSmoothDifferences<- difference_smooths(sgrGAM, smooth = "s(loadingLog)")
+sgrSmoothDifferences <- difference_smooths(sgrGAM, smooth = "s(loadingLog)", group_means = TRUE)
 
+
+sgrSmoothOverlap <- sgrSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog,
+         significant = .lower_ci > 0 | .upper_ci < 0)%>%
+  filter(significant == FALSE)
+
+  
 # calculating the intercept and the smooths so that they can be mapped back onto the real data
 sgrGAMCoefficients <- coef(sgrGAM)
 
@@ -448,20 +495,48 @@ sgrSmooths <- smooth_estimates(sgrGAM) %>%
          .lower_ci  = .lower_ci  + treatment_offset,
          .upper_ci  = .upper_ci  + treatment_offset)
 
-
 # plotting the smooths for SGR on top of the raw data
 pdf('./darkRemin/plots/specificGrowthRateGAM.pdf', width = 15, height = 10)
+sgrd1%>%
+  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  geom_line(aes(group = treatment), size = 3) +  
+  geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
+  geom_vline(data = sgrSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Specific Growth Rate)' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
 ggplot() +
   geom_point(data = sgrGamDf, aes(x = loading, y = sgr, color = treatment), size = 4) +
   geom_line(data = sgrSmooths, aes(x = loading, y = .estimate, color = treatment),
           size = 3) +  
   geom_ribbon(data = sgrSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  scale_x_log10() +
+  geom_vline(data = sgrSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
   labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Specific Growth Rate' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+sgrSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog)%>%
+  ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
+  geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
+  geom_line(size = 3) +  
+  geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci),alpha = 0.2, color = NA) +
+  scale_color_manual(values = diffColors) +
+  scale_fill_manual(values = diffColors) +
+  genTheme() +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Specific Growth Rate difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -469,9 +544,153 @@ dev.off()
 
 # #                                                    Oxygen Draw --------
 
-# Oxygen -- Visualizations --  --------------------------------------------
+# Oxygen -- Visualizations -- oxygen utilization across loadings --------------------------------------------
 oxWdf <- oxyDataRaw%>%
-  left_join
+  left_join(oxyMetadata, by = c('date', 'bottle'))%>%
+  mutate(slopePos = -Slope)
+
+pdf('./darkRemin/plots/oxygenUtilization.pdf')
+oxWdf%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  ggplot(aes(loading, slopePos, color = treatment)) +
+  geom_point(stat = 'identity', size = 5) +
+  stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+  # scale_color_manual(values = c('#00D1FF', '#47704A', '#292F30')) +
+  scale_color_manual(values = treatmentColors) +
+  scale_x_log10() +
+  # scale_y_log10() +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote('Rate of oxygen utilization' ~frac('mg', 'L hr') )) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+dev.off()
+
+
+# Oxygen -- Stats -- GAM -----------------------------------------------
+
+oxGamDf <- oxWdf%>%
+  filter(treatment != 'Control')%>%
+  mutate(log10Slope = log10(slopePos),
+         logLoading = log10(loading),
+         treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Burned'))
+  # aov(log10Slope ~ treatment*loading, data = .)%>%
+  # summary()
+
+oxGam1 <-  gam(slopePos ~ s(logLoading, by = treatment, k = 3) + treatment,
+               data = oxGamDf, method = "REML")
+
+oxGam2 <-  gam(slopePos ~ s(logLoading, k = 3) + treatment,
+    data = oxGamDf, method = "REML")
+
+oxGam3 <-  gam(slopePos ~ s(logLoading, k = 3),
+                     data = oxGamDf, method = "REML")
+
+
+AIC(oxGam1, oxGam2, oxGam3)
+
+
+gam.check(oxGam1)
+
+
+# Looking at the summarry of the GAM
+# burned mean response does differ from unburned and inorganic p < 6.01e-8
+# burned has a linear relationships with laoding (Burned) edf = 1.576 p-value = 0.00126, (Unburned) is quadratic edf = 2.656 p-value < 2e-16
+summary(oxGam1)
+
+anova.gam(oxGam1)
+
+concrvity(oxGam1)
+
+
+# Oxygen -- Stats - GAM slope changes Oxygen Utilization rate -------------------
+oxd1 <- derivatives(oxGam1, type = "central", order = '1')
+
+#This will identify where there are peaks or troughs in the slope (first derivative)
+# There are none
+oxSlopeChanges <- oxd1 %>%
+  mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
+  group_by(.smooth) %>%
+  mutate(difference = .derivative - lag(.derivative),
+         slope_change = sign(difference) != lag(sign(difference)),
+         loading = 10^logLoading)%>%
+  filter(slope_change == TRUE)
+
+
+
+# Oxygen -- Visualizations -- GAMs ----------------------------------------
+draw(oxGam1)
+
+oxSmoothDifferences<- difference_smooths(oxGam1, smooth = "s(logLoading)",  group_means = TRUE)
+
+# calculating the intercept and the smooths so that they can be mapped back onto the real data
+#Since there are different intercepts for each smooth we have to calculate the offsets from the burned intercept
+oxCoefficientsGAM1 <- coef(oxGam1)
+
+oxBurnedIntercept <- oxCoefficientsGAM1[1]
+
+oxUnburnedIntercept <- oxCoefficientsGAM1["treatmentUnburned"]
+
+oxInorganicIntercept <- oxCoefficientsGAM1["treatmentInorganic"]
+
+
+
+oxSmooths <- smooth_estimates(oxGam1) %>%
+  add_confint()%>%
+  mutate(loading = 10^logLoading,
+         treatment_offset = case_when(treatment == "Burned"   ~ oxBurnedIntercept,
+                                      treatment == "Unburned" ~ oxBurnedIntercept + oxUnburnedIntercept,
+                                      treatment == 'Inorganic' ~ oxBurnedIntercept + oxInorganicIntercept),
+         .estimate  = .estimate  + treatment_offset,
+         .lower_ci  = .lower_ci  + treatment_offset,
+         .upper_ci  = .upper_ci  + treatment_offset)
+
+
+# plotting the smooths for SGR
+pdf('./darkRemin/plots/oxygenGAM.pdf', width = 15, height = 10)
+oxd1%>%
+  ggplot(aes(10^logLoading, .derivative, color = treatment)) +
+  geom_line(aes(group = treatment), size = 3) +  
+  geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
+  geom_vline(data = oxSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Oxygen Utilization Rate)' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+ggplot() +
+  geom_point(data = oxGamDf, aes(x = loading, y = slopePos, color = treatment), size = 4) +
+  geom_line(data = oxSmooths, aes(x = loading, y = .estimate, color = treatment),
+            size = 3) +  
+  geom_ribbon(data = oxSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
+              alpha = 0.2, color = NA) +
+  scale_x_log10() +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Oxygen utilization rate') +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+oxSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^logLoading)%>%
+  ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
+  geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
+  geom_line(size = 3) +  
+  geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci),alpha = 0.2, color = NA) +
+  scale_color_manual(values = diffColors) +
+  scale_fill_manual(values = diffColors) +
+  genTheme() +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Oxygen utilization rate difference from Burned' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+dev.off()
 
 
 
@@ -1199,10 +1418,30 @@ anova.gam(solubleGAM1)
 
 concrvity(solubleGAM1)
 
+# MS -- Stats - GAM slope changes soluble metabolites at T0 -------------------
+solubleMetabolitesd1 <- derivatives(solubleGAM1, type = "central", order = '1')
+
+#This will identify where there are peaks or troughs in the slope (first derivative)
+# So when there is a peak or a trough that means that the acceleration is direction is changing. ie. it was increasing and now it is decreasing.
+solubleSlopeChanges <- solubleMetabolitesd1 %>%
+  mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
+  group_by(.smooth) %>%
+  mutate(difference = .derivative - lag(.derivative),
+         slope_change = sign(difference) != lag(sign(difference)),
+         loading = 10^loadingLog)%>%
+  filter(slope_change == TRUE)
+
 # MS -- Visualiztaion -- GAM solubleMetabolites ----------------------------------------
 draw(solubleGAM1)
 
-solubleMetabolitesSmoothDifferences<- difference_smooths(solubleGAM1, smooth = "s(loadingLog)")
+#Checking for overlap between the smooths
+solubleMetabolitesSmoothDifferences <- difference_smooths(solubleGAM1, smooth = "s(loadingLog)", group_means = TRUE)
+
+solubleMetabolitesSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog,
+         significant = .lower_ci > 0 | .upper_ci < 0)%>%
+  filter(significant == FALSE)
 
 # calculating the intercept and the smooths so that they can be mapped back onto the real data
 #Since there are different intercepts for each smooth we have to calculate the offsets from the burned intercept
@@ -1230,17 +1469,45 @@ solubleMetaboliteSmooths <- smooth_estimates(solubleGAM1) %>%
 
 # plotting the smooths for soluble Metabolites on raw data
 pdf('./darkRemin/plots/solubleMetabolitesGAM.pdf', width = 15, height = 10)
+solubleMetabolitesd1%>%
+  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  geom_line(aes(group = treatment), size = 3) +  
+  geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
+  geom_vline(data = solubleSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Soluble Metabolites)' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
 ggplot() +
   geom_point(data = solubleMetabolitesGAMdf, aes(x = loading, y = log10, color = treatment), size = 4) +
   geom_line(data = solubleMetaboliteSmooths, aes(x = loading, y = .estimate, color = treatment),
             size = 3) +  
   geom_ribbon(data = solubleMetaboliteSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  scale_x_log10() +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
   labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop(Soluble ~Metabolite ~Intensity, ~(log[10] ~XIC)))) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+solubleMetabolitesSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog)%>%
+  ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
+  geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
+  geom_line(size = 3) +  
+  geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci),alpha = 0.2, color = NA) +
+  scale_color_manual(values = diffColors) +
+  scale_fill_manual(values = diffColors) +
+  genTheme() +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Soluble Metabolite difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -1529,10 +1796,33 @@ anova.gam(decreaseGAM1)
 
 concrvity(decreaseGAM1)
 
-# MS -- Visualiztaion -- GAM solubleMetabolites ----------------------------------------
+# MS -- Stats - GAM slope changes of decreased xic in remin-------------------
+decreaseMetabolitesd1 <- derivatives(decreaseGAM1, type = "central", order = '1')
+
+#This will identify where there are peaks or troughs in the slope (first derivative)
+# So when there is a peak or a trough that means that the acceleration is direction is changing. ie. it was increasing and now it is decreasing.
+decreaseSlopeChanges <- decreaseMetabolitesd1 %>%
+  mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
+  group_by(.smooth) %>%
+  mutate(difference = .derivative - lag(.derivative),
+         slope_change = sign(difference) != lag(sign(difference)),
+         loading = 10^loadingLog)%>%
+  filter(slope_change == TRUE)
+
+
+# MS -- Visualiztaion -- GAM decreassing metabolites ----------------------------------------
 draw(decreaseGAM1)
 
-decreaseSmoothDifferences<- difference_smooths(decreaseGAM1, smooth = "s(loadingLog)")
+#Checking for significant differences between the smooths
+decreaseSmoothDifferences <- difference_smooths(decreaseGAM1, smooth = "s(loadingLog)", group_means = TRUE)
+
+
+decreaseSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog,
+         significant = .lower_ci > 0 | .upper_ci < 0)%>%
+  filter(significant == FALSE)
+
 
 # calculating the intercept and the smooths so that they can be mapped back onto the real data
 #Since there are different intercepts for each smooth we have to calculate the offsets from the burned intercept
@@ -1560,17 +1850,87 @@ decreaseSmooths <- smooth_estimates(decreaseGAM1) %>%
 
 # plotting the smooths for SGR
 pdf('./darkRemin/plots/decreaseReminGAM.pdf', width = 15, height = 10)
+decreaseMetabolitesd1%>%
+  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  geom_line(aes(group = treatment), size = 3) +  
+  geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
+  geom_vline(data = decreaseSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(depleted metabolite intensity)' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+
 ggplot() +
   geom_point(data = decreaseGAMdf, aes(x = loading, y = logXic, color = treatment), size = 4) +
   geom_line(data = decreaseSmooths, aes(x = loading, y = .estimate, color = treatment),
             size = 3) +  
   geom_ribbon(data = decreaseSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  scale_x_log10() +
+  geom_vline(data = decreaseSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
   labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop('Decreased metabolite', 'intensity between timepoints'))) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+decreaseSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog)%>%
+  ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
+  geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
+  geom_line(size = 3) +  
+  geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
+  scale_color_manual(values = diffColors) +
+  scale_fill_manual(values = diffColors) +
+  genTheme() +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Depleated metabolite intensity difference from Burned' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+dev.off()
+
+
+# MS -- Stats - regression -- ratio of soluble metabolites to decreased metabolites --------
+ratioGamdf <- decreaseGAMdf%>%
+  select(treatment, replicate, loading, loadingLog, logXic)%>%
+  rename(decreaseLog = logXic)%>%
+  left_join(solubleMetabolitesGAMdf%>%
+              select(replicate, treatment, loading, log10)%>%
+              rename(solubleLog = log10),
+            by = c('treatment', 'replicate', 'loading'))
+
+
+ratioGamdf%>%
+  group_by(treatment)%>%
+  nest()%>%
+  mutate(data = map(data, ~ lm(decreaseLog ~ solubleLog, data = .x)%>%
+                                 summary()),
+                    fullSum = map(data, ~tidy(.x)%>%
+                                    filter(term == 'solubleLog')),
+                    r2 = map(data, ~.x$r.squared),
+                    df = map(data, ~.x$df[[2]]))%>%
+           unnest(c(fullSum, df, r2))%>%
+           ungroup()%>%
+           mutate(FDR = p.adjust(p.value, method = 'BH'))
+
+
+# MS -- Visualization - regression of soluble vs decreased metabolites --------
+pdf('./darkRemin/plots/solubleVsLabile.pdf', width = 15, height = 10)
+ratioGamdf%>%
+  ggplot(aes(solubleLog, decreaseLog, color = treatment)) +
+  geom_smooth(aes(group = treatment), method = 'lm', size = 3) +
+  geom_point(size = 2) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(y = 'Intensity of metabolites degraded', x = 'Intensity of soluble metabolites') +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -1580,7 +1940,8 @@ decreaseVsElements <- decreaseDf%>%
   select(treatment, replicate, loading, logXic)%>%
   left_join(solubleMetaboliteElements%>%
               filter(timepoint == 'T0')%>%
-              select(uniqueID, replicate, treatment, loading, weightNOSC, weightN2c, weightP2c, weightH2c, weightO2c),
+              select(uniqueID, replicate, treatment, loading, weightNOSC, weightN2c, weightP2c, weightH2c, weightO2c)%>%
+              mutate(loading = as.numeric(loading)),
             by = c('treatment', 'replicate', 'loading'))%>%
   filter(!is.na(logXic))
   
@@ -1704,7 +2065,55 @@ reminWdf%>%
 dev.off()
 
 
-# MS -- Visualization -- psuedo microbial growth efficiency ---------------
+
+# MS -- Stats - regression - oxygen depletion vs decreasing labile meta --------
+oxDecreasedf <- oxGamDf%>%
+  select(treatment, log10Slope, logLoading, log10Slope)%>%
+  rename(loadingLog = logLoading)%>%
+  left_join(decreaseGAMdf%>%
+              select(treatment, loading, logXic, loadingLog)%>%
+              group_by(treatment, loading, loadingLog)%>%
+              summarize_if(is.numeric, mean)%>%
+              ungroup(),
+            by = c('loadingLog', 'treatment'))
+
+oxDecreasedf%>%
+  group_by(treatment)%>%
+  nest()%>%
+  mutate(data = map(data, ~lm(logXic ~ log10Slope, data = .x)%>%
+                      summary()),
+         fullSum = map(data, ~tidy(.x)%>%
+                         filter(term == 'log10Slope')),
+         r2 = map(data, ~.x$r.squared),
+         df = map(data, ~.x$df[[2]]))%>%
+  unnest(c(fullSum, df, r2))%>%
+  ungroup()%>%
+  mutate(FDR = p.adjust(p.value, method = 'BH'))
+
+
+# MS -- Visualizations - regression - oxygen depletion vs decreasing labile meta --------
+oxDecreaseInrganic <- oxDecreasedf%>%
+  filter(treatment == 'Inorganic')
+
+pdf('./darkRemin/plots/oxygenVsmetaboliteDepletion.pdf', width = 15, height = 10)
+oxDecreasedf%>%
+  filter(treatment != 'Inorganic')%>%
+  ggplot(aes(log10Slope, logXic, color = treatment)) +
+  geom_smooth(aes(group = treatment), method = 'lm', size = 3) +
+  geom_point(size = 2) +
+  geom_smooth(data = oxDecreaseInrganic, aes(group = treatment), method = 'lm', se = FALSE, size = 3, linetype = 'dashed') +
+  geom_point(data = oxDecreaseInrganic, size = 2) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(y = 'Depletion of Metabolite intensity', x = 'Oxygen utilization rate') +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+dev.off()
+
+  
+
+# MS -- Visualization -- psuedo Metabolite utilization efficiency ---------------
 pdf('./darkRemin/plots/psuedoMicrobialGrowthEfficiency.pdf', width = 15, height = 10)
 reminWdf%>%
   filter(activity == 'labile')%>%
@@ -1734,7 +2143,7 @@ reminWdf%>%
 dev.off()
 
 
-# MS -- Stats - GAM microbial growth efficiency ---------------------------
+# MS -- Stats - GAM metabolite utilization efficiency ---------------------------
 cueGAMdf <- reminWdf%>%
   filter(activity == 'labile')%>%
   # treatment != 'Inorganic')%>%
@@ -1783,10 +2192,31 @@ summary(cueGAM1)
 
 concrvity(cueGAM1, full = FALSE)
 
+
+# MS -- Stats - GAM slope changes metabolite utilization efficiency -------------------
+cued1 <- derivatives(cueGAM1, type = "central", order = '1', n = 80)
+
+#This will identify where there are peaks or troughs in the slope (first derivative)
+# So when there is a peak or a trough that means that the acceleration is direction is changing. ie. it was increasing and now it is decreasing.
+cueSlopeChanges <- cued1 %>%
+  mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
+  group_by(.smooth) %>%
+  mutate(difference = .derivative - lag(.derivative),
+         slope_change = sign(difference) != lag(sign(difference)),
+         loading = 10^loadingLog)%>%
+  filter(slope_change == TRUE)
+
 # MS -- Visualiztaion -- GAM solubleMetabolites ----------------------------------------
 draw(cueGAM1)
 
-cueSmoothDifferences<- difference_smooths(cueGAM1, smooth = "s(loadingLog)")
+cueSmoothDifferences<- difference_smooths(cueGAM1, smooth = "s(loadingLog)",  group_means = TRUE)
+
+cueSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog,
+         significant = .lower_ci > 0 | .upper_ci < 0)%>%
+  filter(significant == FALSE)
+
 
 # calculating the intercept and the smooths so that they can be mapped back onto the real data
 #Since there are different intercepts for each smooth we have to calculate the offsets from the burned intercept
@@ -1814,18 +2244,46 @@ cueSmooths <- smooth_estimates(cueGAM1) %>%
 
 # plotting the smooths for SGR
 pdf('./darkRemin/plots/cueGAM.pdf', width = 15, height = 10)
+cued1%>%
+  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  geom_line(aes(group = treatment), size = 3) +  
+  geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
+  geom_vline(data = cueSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  genTheme() +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Metabolite utilization rate)' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
 ggplot() +
   geom_point(data = cueGAMdf, aes(x = loading, y = logGrowth, color = treatment), size = 4) +
   geom_line(data = cueSmooths, aes(x = loading, y = .estimate, color = treatment),
             size = 3) +  
   geom_ribbon(data = cueSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  scale_x_log10() +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
   labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop('Metabolite Utilization Efficiency (MUE)', ~log[10] ~frac(paste(Delta, ' Specific growth rate'), 
                                                                                                     paste(Delta, ' metabolite utilization'))))) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+cueSmoothDifferences%>%
+  filter(.level_1 != 'Inorganic')%>%
+  mutate(loading = 10^loadingLog)%>%
+  ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
+  geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
+  geom_line(size = 3) +  
+  geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci),alpha = 0.2, color = NA) +
+  scale_color_manual(values = diffColors) +
+  scale_fill_manual(values = diffColors) +
+  genTheme() +
+  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Metabolite utilization rate difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
