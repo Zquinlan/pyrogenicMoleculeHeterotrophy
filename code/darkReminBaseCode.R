@@ -6,10 +6,12 @@ library(DescTools)
 library(scales)
 library(readxl)
 library(ggVennDiagram)
+library(RColorBrewer)
 
 # bray-curtis and PCOA
 library(vegan)
 library(ape)
+library(ComplexHeatmap)
 
 #Stats packages
 library(lme4)
@@ -133,9 +135,9 @@ fcmDate <- fcmRaw%>%
                           timepoint == 'TF' ~46))
 
 # 16s Amplicon Data
-asvRaw <- read_tsv('./darkRemin/raw/16s/ASV_table.tsv')
+# asvRaw <- read_tsv('./darkRemin/raw/16s/ASV_table.tsv')
 
-asvTaxonomy <- read_tsv('./darkRemin/raw/16s/ASV_tax_species.silva_138_2.tsv')
+# asvTaxonomy <- read_tsv('./darkRemin/raw/16s/ASV_tax_species.silva_138_2.tsv')
 
 asvMetadata <- read_csv('./darkRemin/raw/16s/ampliconMetadata.csv')%>%
   rename(sampleCode = Code, 
@@ -147,8 +149,11 @@ asvMetadata <- read_csv('./darkRemin/raw/16s/ampliconMetadata.csv')%>%
   select(uniqueID, sampleCode, collectionDate)
 
 
-# 16s Weighted Unifrac distances
-unifracRaw <- read_tsv('./darkRemin/raw/16s/weightedUnifrac.tsv')
+# otuRaw <- read_tsv('./darkRemin/raw/16s/out98Table.tsv')
+otuRaw <- read_tsv('~/Documents/GitHub/pyroDarkReminData/16s/rel-table-ASV_with-DADA2-tax.tsv')
+
+#16S predicted metagenomes from PiCrust
+picrustRaw <- read_tsv('~/Documents/SOEST/projects/SA1.1_DarkRemineralization/MGAL/cmaikiOutput/picrust/EC_pred_metagenome_unstrat_descrip.tsv')
 
 # Metabolomics Data
 msAll <- read_csv('./darkRemin/raw/Metabolomics/cleanedMSData.csv')
@@ -177,17 +182,21 @@ siriusRaw <- read_tsv('./darkRemin/analysis/formula_identifications.tsv')%>%
          O = replace_na(O,0),
          S = replace_na(S,0),
          N = replace_na(N,0),
-         P = replace_na(P,0))
+         P = replace_na(P,0),
+         Cl = replace_na(Cl,0),
+         Br = replace_na(Br,0),
+         I = replace_na(I,0),
+         `F` = replace_na(`F`,0))
 
 canopusRaw <- read_tsv('darkRemin/analysis/canopus_structure_summary.tsv')%>%
-  rename(featureNumber = 'mappingFeatureId')
+  rename(featureNumber = 'mappingFeatureId')%>%
+  rename(superclass = `ClassyFire#superclass`,
+         class = `ClassyFire#class`,
+         subclass = `ClassyFire#subclass`)
 
 classyFireDf <- canopusRaw%>%
-  select(featureNumber, `ClassyFire#class`, `ClassyFire#superclass`, `ClassyFire#subclass`, `ClassyFire#level 5`)%>%
-  rename(class = 2,
-         superclass = 3,
-         subclass = 4,
-         deep = 5)
+  select(featureNumber, `class`, `superclass`, `subclass`, `ClassyFire#level 5`)%>%
+  rename(deep = 5)
 
 
 # Oxygen data
@@ -198,7 +207,15 @@ oxyDataRaw <- dir(path = ".", pattern = "*.csv")%>%
   map_dfr(read_csv, .id = "filename")%>%
   mutate(date = gsub('_autoBOD_rates.csv', '', filename))
 
+setwd('~/Documents/GitHub/pyroRemins/data/darkRemin/analysis/autoBOD/minimum/')
+
+oxyMinimumRaw <- dir(path = ".", pattern = "*.csv")%>%
+  set_names() %>%
+  map_dfr(read_csv, .id = "filename")%>%
+  mutate(date = gsub('_autoBOD_min_o2.csv', '', filename))
+
 setwd(directory)
+
 
 oxyMetadata <- read_csv('./darkRemin/raw/AutoBOD/AutoBODMetadata.csv')%>%
   select(c(1, 6, 10:ncol(.)))%>%
@@ -229,11 +246,11 @@ fullGradient5 <- c(burnedGradient5, controlColor, inorganicGradient, unburnedGra
 
 fullGradient16s <- c('#37ACBB', '#3E939E', '#3F747B', '#36484B', '#292F30', controlColor, inorganicGradient, unburnedGradient)
 
-treatmentColors <- c('#00D1FF', '#562E5B', '#47704A', '#292F30')
-unburnBurnColors <- c('#47704A', '#292F30')
+treatmentColors <- c('#00D1FF', '#794F7E', '#B4D699', '#1E2122')
+unburnBurnColors <- c('#B4D699', '#1E2122')
 
-gamColors <- c('#292F30', '#562E5B', '#47704A')
-diffColors <- c('#562E5B', '#47704A')
+gamColors <- c('#1E2122', '#794F7E', '#B4D699')
+diffColors <- c('#794F7E', '#B4D699')
 
 
 
@@ -254,32 +271,114 @@ docClean <- docRaw%>%
 docDiff <- docClean%>%
   select(-c(uniqueID, TN))%>%
   pivot_wider(names_from = 'timepoint', values_from = 'NPOC')%>%
-  mutate(diff = TF-T0,
+  mutate(diff = T0-TF,
          diffPrcnt = (TF-T0)/T0,
-         logDiff = log10(diff + 1))
+         logDiff = log10(diff + 1),
+         loadingMg = as.numeric(loading)*1000)
+
+docControl <- docClean%>%
+  filter(treatment == 'Control',
+         timepoint == 'T0')%>%
+  select(-c(treatment, loading, experiment, TN, uniqueID))%>%
+  rename(controlDOC = NPOC)
+
+docAddition <- docClean%>%
+  select(-c(uniqueID, TN))%>%
+  filter(treatment != 'Control',
+         timepoint == 'T0')%>%
+  left_join(docControl, by = c('timepoint', 'replicate'))%>%
+  mutate(docAddition = NPOC-controlDOC)%>%
+  group_by(treatment, loading)%>%
+  mutate(n = 1,
+         n = sum(n),
+         sderr = sd(docAddition, na.rm = TRUE)/sqrt(n))%>%
+  summarize_if(is.numeric, mean)
   
+#calculating to DOC values at T0 and ∆DOC values for the control
+controlDoc <- docClean%>%
+  filter(timepoint == 'T0',
+         treatment == 'Control')%>%
+  summarise(DOC = mean(NPOC),
+            serr = sd(NPOC)/sqrt(n()))
+
+controlDOCMean <- controlDoc$DOC
+
+controlDeltaDOC <- docDiff%>%
+  filter(treatment == 'Control',
+         diff > 0)%>%
+  mutate(sd = sd(diff))%>%
+  summarise(diff = mean(diff),
+            n = n(),
+            serr = mean(sd)/sqrt(n))
+
+controldeltaDOCMean <- controlDeltaDOC$diff
+
 
 # DOC -- Visualizations -- bulk DOC --------------------------------------------
-pdf('./darkRemin/plots/DOC.pdf', width = 15, height = 10)
+pdf('./darkRemin/plots/DOC.pdf', width = 25, height = 10)
 docClean%>%
-  filter(timepoint == 'T0')%>%
-  ggplot(aes(loading, NPOC, color = treatment)) +
+  filter(timepoint == 'T0',
+         treatment != 'Control')%>%
+  mutate(loadingMg = as.numeric(as.character(loading))*1000 + 1,
+         treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Burned'))%>%
+  ggplot(aes(loadingMg, NPOC, color = treatment)) +
   geom_point(stat = 'identity', size = 5) +
   stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
-  scale_color_manual(values = treatmentColors) +
-  scale_y_log10() + 
-  labs(y = ~Dissolved ~Organic ~Carbon ~(µm ~L^-1), x = ~Loading ~(g ~mL^-1)) +
-  genTheme()
+  scale_color_manual(values = gamColors) +
+  geom_hline(yintercept = controlDOCMean, linetype = 'dashed', color = '#00D1FF', size = 2) +
+  geom_rect(data = controlDoc, aes(ymin = DOC - serr, ymax = DOC + serr, xmin = 8, xmax = 700), 
+            inherit.aes = FALSE, fill = '#00D1FF', alpha = 0.5)+
+  scale_y_log10(limits = c(60,1000), breaks = c(70, 100, 200, 300, 500, 1000)) +
+  scale_x_log10(limits = c(8, 700), breaks = c(10, 50, 75, 100, 200, 400, 500)) + 
+  coord_cartesian(xlim = c(10, 500)) +
+  labs(y = ~Dissolved ~Organic ~Carbon ~(µM ~C), x = ~Loading ~(mg ~L^-1)) +
+  genTheme() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = 'None') +
 
 docDiff%>%
-  ggplot(aes(loading, diffPrcnt, color = treatment)) +
+  filter(diff > 0,
+         treatment != 'Control')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Burned'))%>%
+  ggplot(aes(loadingMg, diff, color = treatment)) +
   geom_point(stat = 'identity', size = 5) +
   stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
-  scale_color_manual(values = treatmentColors) +
-  # scale_y_log10() +
-  labs(y = bquote(atop(~Percent ~Drawdown ~of ~Dissolved, ~Organic ~Carbon ~(Delta ~DOC))), x = ~Loading ~(g ~mL^-1)) +
-  genTheme()
+  scale_color_manual(values = gamColors) +
+  geom_hline(yintercept = controldeltaDOCMean, linetype = 'dashed', color = '#00D1FF', size = 2) +
+  geom_rect(data = controlDeltaDOC, 
+            aes(ymin = diff - serr, ymax = diff + serr, 
+                xmin = 8, xmax = 700), 
+            inherit.aes = FALSE, fill = '#00D1FF', alpha = 0.5)+
+  scale_y_log10(breaks = c(1, 3, 10, 50, 100, 500)) +
+  scale_x_log10(limits = c(8, 700), breaks = c(10, 50, 75, 100, 200, 400, 500)) + 
+  coord_cartesian(xlim = c(10, 500)) +
+  labs(y = bquote(atop(~Dissolved ~Organic ~Carbon ~Removed, ~(Delta ~µM ~C))), x = ~Loading ~(mg ~L^-1)) +
+  genTheme() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = 'None')
 dev.off()
+
+
+# DOC -- Stats -- lm ------------------------------------------------------
+docClean%>%
+  mutate(loading = as.numeric(as.character(loading)))%>%
+  filter(timepoint == 'T0')%>%
+  group_by(treatment)%>%
+  nest()%>%
+  mutate(data = map(data, ~lm(NPOC ~ loading, data = .x)%>%
+                      summary()),
+         fullSum = map(data, ~tidy(.x)%>%
+                         filter(term == 'loading')),
+         r2 = map(data, ~.x$r.squared),
+         df = map(data, ~.x$df[[2]]))%>%
+  unnest(c(fullSum, df, r2))%>%
+  ungroup()%>%
+  mutate(FDR = p.adjust(p.value, method = 'BH'))
+
+
+
 
 # #                                                    Nutrients data --------
 
@@ -300,27 +399,93 @@ startingNitrogen <- nutrientsWdf%>%
 
 
 # Nutrients -- visualizations -- T0 nutrients -----------------------------
+pDiff <- docClean%>%
+  select(-c(uniqueID, NPOC))%>%
+  pivot_wider(names_from = 'timepoint', values_from = 'TN')%>%
+  mutate(diff = T0-TF,
+         diffPrcnt = (TF-T0)/T0,
+         logDiff = log10(diff + 1),
+         loadingMg = as.numeric(loading)*1000)%>%
+  filter(diff > 0)
 
-pdf('./darkRemin/plots/T0Nutrients.pdf', width = 15, height = 10)
+
+# meanControl
+meanTN <- nutrientsWdf%>%
+  mutate(loadingMg = as.numeric(as.character(loading))*1000 + 1)%>%
+  filter(timepoint == 'T0',
+         treatment == 'Control')%>%
+  summarize(TN = mean(`Total N`),
+            serr = sd(`Total N`)/sqrt(n()),
+            TP = mean(`Total P`),
+            TPserr = sd(`Total P`)/sqrt(n()))
+
+meanTNMean <- meanTN$TN
+
+meanTPMean <- meanTN$TP
+
+pdf('./darkRemin/plots/T0Nutrients.pdf', width = 25, height = 10)
 nutrientsWdf%>%
+  filter(treatment != 'Control')%>%
+  mutate(loadingMg = as.numeric(as.character(loading))*1000 + 1)%>%
   filter(timepoint == 'T0')%>%
-  ggplot(aes(loading, `Total P`, color = treatment)) +
+  ggplot(aes(loadingMg, `Total P`, color = treatment)) +
   geom_point(stat = 'identity', size = 5) +
   stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
-  scale_color_manual(values = treatmentColors) +
-  scale_y_log10() +
-  labs(y = 'Total Phosphorus', x = bquote(~Loading ~(g ~mL^-1))) +
-  genTheme()
+  scale_color_manual(values = gamColors) +
+  geom_hline(yintercept = meanTPMean, linetype = 'dashed', color = '#00D1FF', size = 1) +
+  geom_rect(data = meanTN, 
+            aes(ymin = TP - TPserr, ymax = TP + TPserr, 
+                xmin = 8, xmax = 700), 
+            inherit.aes = FALSE, fill = '#00D1FF', alpha = 0.5)+
+  scale_x_log10(limits = c(8, 700), breaks = c(10, 50, 75, 100, 200, 400, 500)) + 
+  coord_cartesian(xlim = c(10, 500)) +
+  labs(y = 'Total Phosphorus', x = bquote(~Loading ~(mg ~L^-1))) +
+  genTheme() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = 'None')+
 
 nutrientsWdf%>%
+  filter(treatment != 'Control')%>%
+  mutate(loadingMg = as.numeric(as.character(loading))*1000 + 1)%>%
   filter(timepoint == 'T0')%>%
-  ggplot(aes(loading, `Total N`, color = treatment)) +
+  ggplot(aes(loadingMg, `Total N`, color = treatment)) +
   geom_point(stat = 'identity', size = 5) +
   stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
-  scale_color_manual(values = treatmentColors) +
-  labs(y = 'Total Nitrogen', x = ~Loading ~(g ~mL^-1)) +
+  scale_color_manual(values = gamColors) +
+  geom_hline(yintercept = meanTNMean, linetype = 'dashed', color = '#00D1FF', size = 2) +
+  geom_rect(data = meanTN, 
+            aes(ymin = TN - serr, ymax = TN + serr, 
+                xmin = 8, xmax = 700), 
+            inherit.aes = FALSE, fill = '#00D1FF', alpha = 0.5)+
+  scale_x_log10(limits = c(8, 700), breaks = c(10, 50, 75, 100, 200, 400, 500)) + 
+  coord_cartesian(xlim = c(10, 500)) +
+  labs(y = 'Total Nitrogen', x = ~Loading ~(mg ~L^-1)) +
   scale_y_log10() +
-  genTheme()
+  genTheme() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = 'None')
+
+# pDiff%>%
+#   filter(diff > 0,
+#          treatment != 'Control')%>%
+# 
+#   ggplot(aes(loadingMg, diff, color = treatment)) +
+#   geom_point(stat = 'identity', size = 5) +
+#   stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
+#   scale_color_manual(values = unburnBurnColors) +
+#   # geom_hline(yintercept = controldeltaDOCMean, linetype = 'dashed', color = '#00D1FF', size = 2) +
+#   # geom_rect(data = controlDeltaDOC, 
+#   #           aes(ymin = diff - serr, ymax = diff + serr, 
+#   #               xmin = 8, xmax = 700), 
+#   #           inherit.aes = FALSE, fill = '#00D1FF', alpha = 0.5)+
+#   scale_y_log10(breaks = c(1, 3, 10, 50, 100, 500)) +
+#   scale_x_log10(limits = c(8, 700), breaks = c(10, 50, 75, 100, 200, 400, 500)) + 
+#   coord_cartesian(xlim = c(10, 500)) +
+#   # labs(y = bquote(atop(~Dissolved ~Organic ~Carbon ~Removed, ~(Delta ~µM ~C))), x = ~Loading ~(mg ~L^-1)) +
+#   genTheme() +
+#   theme(axis.text.x = element_text(angle = 45, hjust = 1),
+#         legend.position = 'None')
+
 dev.off()
 
 
@@ -361,7 +526,6 @@ fcmClean <- fcmRaw%>%
   # left_join(startingNitrogen%>%
   #             mutate(replicate = as.numeric(replicate)), by = c('treatment', 'loading', 'replicate'))
 
-
 pdf('./darkRemin/plots/fcm.pdf', width = 15, height = 10)
 fcmClean%>%
   ggplot(aes(hour, HetBactEventsUL, color = color, fill = color)) +
@@ -375,7 +539,7 @@ fcmClean%>%
   genTheme() +
   labs(x = 'hour', y = bquote(atop(Heterotrophic ~Bacterial ~Cells, 
                                         ~(Log[10] ~Cells ~µL^-1))),
-       color =  bquote(Loading ~(g ~mL^-1))) +
+       color =  bquote(Loading ~(mg ~L^-1))) +
   # scale_y_continuous(breaks = c(0, 1000, 5000, 10000, 15000, 20000, 25000)) +
   scale_y_log10() +
   theme(axis.text.x = element_text(size = 15),
@@ -397,31 +561,69 @@ sgrDf%>%
   stat_summary(aes(group = treatment), fun = mean, geom = "line", linewidth = 3) +
   scale_color_manual(values = treatmentColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Specific Growth Rate' ) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Specific Growth Rate' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25))
 dev.off()  
 
 
 # FCM -- Stats - GAMS of specific growth rate -----------------------------
+# sgr0 <- sgrDf%>%
+#   filter(treatment == 'Control')%>%
+#   mutate(logLoading = 0,
+#          serr = sd(sgr)/sqrt(3),
+#          treatment = as.factor(treatment),
+#          treatment = fct_relevel(treatment, 'Burned'))%>%
+#   summarize_if(is.numeric, mean)
+# 
+# sgr0Mean <- sgr0%>%
+#   pull(sgr)
+# 
+# sgrSD <- sgr0%>%
+#   pull(serr)
+
+# sgrControlList <- list(sgr0$sgr, sgr0$sgr + sgr0$serr, sgr0$sgr - sgr0$serr)%>%
+#   sample()
+
+# sgr0Add <- data.frame(treatment = c('Inorganic', 'Burned', 'Unburned'), 
+#                       sgr = c(sgrControlList[[1]], sgrControlList[[2]], sgrControlList[[3]]), 
+#                       loading = 0)
+
 sgrGamDf <- sgrDf%>%
   filter(treatment != 'Control')%>%
+  mutate(loading = as.numeric(as.character(loading)))%>%
+  # bind_rows(sgr0Add)%>%
+  mutate(loadingMg = loading*1000,
+         loadingLog = log10(loadingMg + 1))%>%
   mutate(treatment = as.factor(as.character(treatment)),
-         treatment = fct_relevel(treatment, 'Burned'),
-         loading = as.numeric(as.character(loading)),
-         loadingLog = log10(loading))
+         treatment = fct_relevel(treatment, 'Burned'))
 
-sgrGAM <- gam(sgr ~ s(loadingLog, by = treatment, k = 7) + treatment,
+
+sgrGAM <- gam(sgr ~ s(loadingLog, by = treatment, k = 7, bs = 'cr') + treatment,
               data = sgrGamDf, method = "REML")
 
-
-sgrGAM.2 <- gam(sgr ~ s(loadingLog, k = 7) + treatment,
+sgrGAM.2 <- gam(sgr ~ s(loadingLog, k = 2, bs = 'cr') + treatment,
                 data = sgrGamDf, method = "REML")
 
-sgrGAM.3 <- gam(sgr ~ s(loadingLog, k = 7),
+sgrGAM.3 <- gam(sgr ~ s(loadingLog, k = 2, bs = 'cr'),
                  data = sgrGamDf, method = "REML")
 
-#Testing which of the three models are a better fit
-# The first model is the best with each treatment recieving its own smooth
+#Finding the knots when we independently model each smooth
+sgrGamSolo <- sgrGamDf%>%
+  group_by(treatment)%>%
+  nest()%>%
+  mutate(data = map(data, ~ gam(sgr ~ s(loadingLog, k = 2, bs = 'cr'), 
+                                data = .x, method = 'REML')),
+         check = map(data, ~gam.check(.x)),
+         summary = map(data, ~summary(.x)),
+         knots = map(data, ~.x$smooth[[1]]$xp%>%
+                       as.data.frame()%>%
+                       rename('logLoading' = 1)%>%
+                       mutate(loading = 10^logLoading)))%>%
+  unnest(knots)
+
+
+# Testing which of the three models are a better fit
+# The first model is the best with each treatment receiving its own smooth
 AIC(sgrGAM, sgrGAM.2, sgrGAM.3)
 
 # Checking that k is not too low and for normality in the data
@@ -437,28 +639,29 @@ anova.gam(sgrGAM)
 
 concrvity(sgrGAM)
 
-
 # FCM -- Stats - GAM slope changes specific growth rate -------------------
-sgrd1 <- derivatives(sgrGAM, type = "central", order = '1', n = 80)
+sgrd1 <- derivatives(sgrGAM, type = "central", order = '1', n = 80)%>%
+  mutate(loadingMg = 10^loadingLog)
 
 sgrd2 <- derivatives(sgrGAM, type = "central", order = '2', n = 80)
 
-#This will identify where there are peaks or troughs in the slope (first derivative)
+#nThis will identify where there are peaks or troughs in the slope (first derivative)
 # So when there is a peak or a trough that means that the rate of the slope is changing. ie. it was increasing faster and now it is increasing slower
 sgrSlopeChanges <- sgrd1 %>%
   mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
   group_by(.smooth) %>%
   mutate(difference = .derivative - lag(.derivative),
          slope_change = sign(difference) != lag(sign(difference)),
-         loading = 10^loadingLog)%>%
-  filter(slope_change == TRUE)
+         loading = 10^loadingLog - 1)%>%
+  filter(slope_change == TRUE,
+         significant == TRUE)
 
 sgrInflectionPoints <- sgrd2%>%
   mutate(significant = .lower_ci > 0 | .upper_ci < 0) %>%
   group_by(.smooth) %>%
   mutate(difference = .derivative - lag(.derivative),
          slope_change = sign(difference) != lag(sign(difference)),
-         loading = 10^loadingLog)%>%
+         loading = 10^loadingLog - 1)%>%
   filter(slope_change == TRUE,
          significant == TRUE)
 
@@ -468,13 +671,18 @@ draw(sgrGAM)
 # Model predictions
 sgrSmoothDifferences <- difference_smooths(sgrGAM, smooth = "s(loadingLog)", group_means = TRUE)
 
-
 sgrSmoothOverlap <- sgrSmoothDifferences%>%
   filter(.level_1 != 'Inorganic')%>%
-  mutate(loading = 10^loadingLog,
+  mutate(loading = 10^loadingLog - 1,
          significant = .lower_ci > 0 | .upper_ci < 0)%>%
   filter(significant == FALSE)
 
+
+sgrSmoothOverlapUnburned <- sgrSmoothDifferences%>%
+  filter(.level_1 == 'Inorganic')%>%
+  mutate(loading = 10^loadingLog - 1,
+         significant = .lower_ci > 0 | .upper_ci < 0)%>%
+  filter(significant == FALSE)
   
 # calculating the intercept and the smooths so that they can be mapped back onto the real data
 sgrGAMCoefficients <- coef(sgrGAM)
@@ -487,7 +695,7 @@ sgrInorganicIntercept <- sgrGAMCoefficients["treatmentInorganic"]
 
 sgrSmooths <- smooth_estimates(sgrGAM) %>%
   add_confint()%>%
-  mutate(loading = 10^loadingLog,
+  mutate(loading = 10^loadingLog-1,
          treatment_offset = case_when(treatment == "Burned"   ~ sgrBurnedIntercept,
                                       treatment == "Unburned" ~ sgrBurnedIntercept + sgrUnburnedIntercept,
                                       treatment == 'Inorganic' ~ sgrBurnedIntercept + sgrInorganicIntercept),
@@ -498,30 +706,35 @@ sgrSmooths <- smooth_estimates(sgrGAM) %>%
 # plotting the smooths for SGR on top of the raw data
 pdf('./darkRemin/plots/specificGrowthRateGAM.pdf', width = 15, height = 10)
 sgrd1%>%
-  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  ggplot(aes(loadingMg, .derivative, color = treatment)) +
   geom_line(aes(group = treatment), size = 3) +  
   geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
-  geom_vline(data = sgrSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  # geom_vline(data = sgrSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(1, 10, 50, 75, 100, 200, 400, 500)) +
+  # scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Specific Growth Rate)' ) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'fʻ(Specific Growth Rate)' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
+  
 
 ggplot() +
-  geom_point(data = sgrGamDf, aes(x = loading, y = sgr, color = treatment), size = 4) +
+  geom_point(data = sgrGamDf, aes(x = loadingMg, y = sgr, color = treatment), size = 8) +
   geom_line(data = sgrSmooths, aes(x = loading, y = .estimate, color = treatment),
           size = 3) +  
   geom_ribbon(data = sgrSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  geom_vline(data = sgrSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  # geom_hline(yintercept = sgr0Mean, size = 2, linetype = 'dashed', color = '#00D1FF') +
+  # geom_ribbon(data = sgrRng, aes(x = loading, y = .estimate, ymin = .lower_ci, ymax = .upper_ci), 
+  #             alpha = 0.2, fill = '#00D1FF')+ 
+  # scale_x_log10(breaks = c(0, 0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Specific Growth Rate' ) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Specific Growth Rate' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
@@ -535,8 +748,25 @@ sgrSmoothDifferences%>%
   scale_color_manual(values = diffColors) +
   scale_fill_manual(values = diffColors) +
   genTheme() +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Specific Growth Rate difference from Burned' ) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  # scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Specific Growth Rate difference from Burned' ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+sgrSmoothDifferences%>%
+  filter(.level_1 == 'Inorganic')%>%
+  mutate(loading = 10^loadingLog -1)%>%
+  ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
+  geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
+  geom_line(size = 3) +  
+  geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci),alpha = 0.2, color = NA) +
+  scale_color_manual(values = '#B4D699') +
+  scale_fill_manual(values = '#B4D699') +
+  genTheme() +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  # scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Specific Growth Rate difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -561,34 +791,107 @@ oxWdf%>%
   scale_x_log10() +
   # scale_y_log10() +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote('Rate of oxygen utilization' ~frac('mg', 'L hr') )) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = bquote('Rate of oxygen utilization' ~frac('mg', 'L hr') )) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
 
+# Oxygen -- Visualization -- oxygen minimums across loadings------------------------------
+oxMinWdf <- oxyMinimumRaw%>%
+  left_join(oxyMetadata, by = c('date', 'bottle'))
+
+oxMinMeans <- oxMinWdf%>%
+  group_by(treatment, loading)%>%
+  mutate(sd = sd(Min_O2))%>%
+  summarize_if(is.numeric, mean)%>%
+  ungroup()
+
+oxMinControl <- oxMinWdf%>%
+  filter(treatment == 'Control')%>%
+  summarise(mean = mean(Min_O2),
+            serr = sd(Min_O2)/sqrt(n()))
+
+oxMinControlMean <- oxMinControl$mean
+
+pdf('./darkRemin/plots/oxygenMinimum.pdf', width = 12, height = 10)
+oxMinWdf%>%
+  filter(treatment != 'Control')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Burned'),
+         loadingMg = loading*1000 + 1)%>%
+  ggplot(aes(loadingMg, Min_O2, color = treatment)) +
+  geom_point(stat = 'identity', size = 5) +
+  geom_smooth(method = 'lm', linewidth = 3) +
+  geom_point(stat = 'identity', size = 5) +
+  scale_color_manual(values = gamColors) +
+  geom_hline(yintercept = oxMinControlMean, linetype = 'dashed', color = '#00D1FF', size = 2) +
+  geom_rect(data = oxMinControl, 
+            aes(ymin = mean - serr, ymax = mean + serr, 
+                xmin = 8, xmax = 700), 
+            inherit.aes = FALSE, fill = '#00D1FF', alpha = 0.5)+
+  scale_x_log10(limits = c(8, 700), breaks = c(10, 50, 75, 100, 200, 400, 500)) + 
+  coord_cartesian(xlim = c(75, 500)) +
+  genTheme() +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = bquote('Minimum Oxygen' ~frac('mg', 'L') )) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+dev.off()
 
 # Oxygen -- Stats -- GAM -----------------------------------------------
+# ox0 <- oxWdf%>%
+#   filter(treatment == 'Control')%>%
+#   mutate(logLoading = 0,
+#          serr = sd(slopePos)/sqrt(3))%>%
+#   summarize_if(is.numeric, mean)
+
+# oxControlList <- list(ox0$slopePos, 
+#                       ox0$slopePos + ox0$serr, 
+#                       ox0$slopePos - ox0$serr)%>%
+#   sample()
+# 
+# ox0Add <- data.frame(treatment = c('Inorganic', 'Burned', 'Unburned'), 
+#                      slopePos = c(oxControlList[[1]], oxControlList[[2]], oxControlList[[3]]), 
+#                       loading = 0)
 
 oxGamDf <- oxWdf%>%
   filter(treatment != 'Control')%>%
+  # bind_rows(ox0Add)%>%
   mutate(log10Slope = log10(slopePos),
-         logLoading = log10(loading),
+         loadingMg = loading*1000,
+         logLoading = log10(loadingMg + 1),
          treatment = as.factor(treatment),
          treatment = fct_relevel(treatment, 'Burned'))
   # aov(log10Slope ~ treatment*loading, data = .)%>%
   # summary()
 
-oxGam1 <-  gam(slopePos ~ s(logLoading, by = treatment, k = 3) + treatment,
+oxGam1 <-  gam(slopePos ~ s(logLoading, by = treatment, k = 3, bs = 'cr') + treatment,
                data = oxGamDf, method = "REML")
 
-oxGam2 <-  gam(slopePos ~ s(logLoading, k = 3) + treatment,
+oxGam2 <-  gam(slopePos ~ s(logLoading, k = 3, bs = 'cr') + treatment,
     data = oxGamDf, method = "REML")
 
-oxGam3 <-  gam(slopePos ~ s(logLoading, k = 3),
+oxGam3 <-  gam(slopePos ~ s(logLoading, k = 3, bs = 'cr'),
                      data = oxGamDf, method = "REML")
 
-
+#Which model is best?
 AIC(oxGam1, oxGam2, oxGam3)
+
+#Finding the knots when we independently model each smooth
+oxGamSolo <- oxGamDf%>%
+  group_by(treatment)%>%
+  nest()%>%
+  mutate(data = map(data, ~ gam(slopePos ~ s(logLoading, k = 2, bs = 'cr'), 
+                                data = .x, method = 'REML')),
+         check = map(data, ~gam.check(.x)),
+         summary = map(data, ~summary(.x)),
+         knots = map(data, ~.x$smooth[[1]]$xp%>%
+                       as.data.frame()%>%
+                       rename('logLoading' = 1)%>%
+                       mutate(loading = 10^logLoading)))%>%
+  unnest(knots)
+
+
+
 
 
 gam.check(oxGam1)
@@ -605,7 +908,8 @@ concrvity(oxGam1)
 
 
 # Oxygen -- Stats - GAM slope changes Oxygen Utilization rate -------------------
-oxd1 <- derivatives(oxGam1, type = "central", order = '1')
+oxd1 <- derivatives(oxGam1, type = "central", order = '1')%>%
+  mutate(loadingMg = 10^logLoading)
 
 #This will identify where there are peaks or troughs in the slope (first derivative)
 # There are none
@@ -614,7 +918,7 @@ oxSlopeChanges <- oxd1 %>%
   group_by(.smooth) %>%
   mutate(difference = .derivative - lag(.derivative),
          slope_change = sign(difference) != lag(sign(difference)),
-         loading = 10^logLoading)%>%
+         loading = 10^logLoading - 1)%>%
   filter(slope_change == TRUE)
 
 
@@ -638,7 +942,7 @@ oxInorganicIntercept <- oxCoefficientsGAM1["treatmentInorganic"]
 
 oxSmooths <- smooth_estimates(oxGam1) %>%
   add_confint()%>%
-  mutate(loading = 10^logLoading,
+  mutate(loading = 10^logLoading - 1,
          treatment_offset = case_when(treatment == "Burned"   ~ oxBurnedIntercept,
                                       treatment == "Unburned" ~ oxBurnedIntercept + oxUnburnedIntercept,
                                       treatment == 'Inorganic' ~ oxBurnedIntercept + oxInorganicIntercept),
@@ -650,29 +954,30 @@ oxSmooths <- smooth_estimates(oxGam1) %>%
 # plotting the smooths for SGR
 pdf('./darkRemin/plots/oxygenGAM.pdf', width = 15, height = 10)
 oxd1%>%
-  ggplot(aes(10^logLoading, .derivative, color = treatment)) +
+  ggplot(aes(loadingMg, .derivative, color = treatment)) +
   geom_line(aes(group = treatment), size = 3) +  
   geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
-  geom_vline(data = oxSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  # geom_vline(data = oxSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  # scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Oxygen Utilization Rate)' ) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'fʻ(Oxygen Utilization Rate)' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
 ggplot() +
-  geom_point(data = oxGamDf, aes(x = loading, y = slopePos, color = treatment), size = 4) +
+  geom_point(data = oxGamDf, aes(x = loadingMg, y = slopePos, color = treatment), size = 4) +
   geom_line(data = oxSmooths, aes(x = loading, y = .estimate, color = treatment),
             size = 3) +  
   geom_ribbon(data = oxSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  scale_x_log10() +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Oxygen utilization rate') +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Oxygen utilization rate') +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
@@ -686,8 +991,8 @@ oxSmoothDifferences%>%
   scale_color_manual(values = diffColors) +
   scale_fill_manual(values = diffColors) +
   genTheme() +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Oxygen utilization rate difference from Burned' ) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Oxygen utilization rate difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -695,16 +1000,6 @@ dev.off()
 
 
 #                                                    Mass spectrometry analysis --------------------
-# MS -- Cleaning - minRemoval ---------------------------------------------
-# Need every feature to pass a minimum xic threshold
-minRemoval <- msAll%>%
-  filter(!uniqueID %like% 'R%')%>%
-  mutate(logXic = log10(xic + 1))%>%
-  group_by(featureNumber)%>%
-  filter(logXic > mean(logXic, na.rm = TRUE))
-
-
-
 # MS -- Cleaning - Plant metabolites --------------------------------------
 msNoBlanks <- msAll%>%
   filter(sampleCode %like any% c('DRP%', 'HK%', 'GG%', 'Mi%'),
@@ -868,7 +1163,7 @@ mi%>% length()
 pdf('./darkRemin/plots/unburnedVennDiagram.pdf', width = 12, height = 10)
 ggVennDiagram(x = list(hk, gg, mi),
               category.names = c('Haole koa', 'Guinea Grass', 'Milo')) +
-  scale_fill_gradient(low = "#F4FAFE", high = "#4981BF")
+  scale_fill_gradient(low = "#F4FAFE", high = "#4F7556")
 dev.off()
 
 
@@ -952,9 +1247,10 @@ burnUnburnMetabolites%>%
          treatment = fct_relevel(treatment, 'Unburned'))%>%
   ggplot(aes(treatment, binary, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  scale_fill_manual(values = unburnBurnColors) +
   geom_violin() +
-  geom_point(stat = 'identity', color = 'white') +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   genTheme() +
   labs(y = 'Number of Features', x = 'Treatment')
 
@@ -969,9 +1265,10 @@ msWdf%>%
          treatment = fct_relevel(treatment, 'Unburned'))%>%
   ggplot(aes(treatment, logXic, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  scale_fill_manual(values = unburnBurnColors) +
   geom_violin() +
-  geom_point(stat = 'identity', color = 'white') +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   genTheme() +
   labs(y = bquote(Total ~feature ~intensity ~(log[10] ~TIC)), x = 'Treatment')
 dev.off()
@@ -1018,11 +1315,50 @@ unburnedPlantDiversity <- msWdf%>%
   mutate(eveness = shannon/log(specN))
 
 
-unburnedPlantDiversity%>%
-  filter(treatment == 'Unburned')%>%
-  ggplot(aes(species, eveness)) +
-  geom_boxplot() +
-  genTheme()
+richness <- burnUnburnMetabolites%>%
+  filter(species != 'DOM')%>%
+  group_by(species, treatment, replicate)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  left_join(unburnedPlantDiversity, by = c('species', 'replicate', 'treatment'))
+
+summ <- richness %>%
+  group_by(species, treatment) %>%
+  summarise(x = mean(binary), 
+            y = mean(eveness),
+            xse = sd(binary)/sqrt(n()), 
+            yse = sd(eveness)/sqrt(n()),
+            .groups = "drop")
+
+ggplot(richness, aes(binary, eveness, colour = species, shape = treatment)) +
+  geom_point(size = 2.5, alpha = 0.3) +
+  geom_errorbar(data = summ, inherit.aes = FALSE,
+                aes(x = x, ymin = y - yse, ymax = y + yse, colour = species), width = 0) +
+  geom_errorbarh(data = summ, inherit.aes = FALSE,
+                 aes(y = y, xmin = x - xse, xmax = x + xse, colour = species), height = 0) +
+  geom_point(data = summ, aes(x, y), size = 5) +
+  theme_bw()
+
+#Richness vs eveness
+pdf('./darkRemin/plots/RichnessVsEveness.pdf', width = 15, height = 10)
+richness%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Unburned'))%>%
+  ggplot(aes(binary, eveness, color = species, shape = treatment)) +
+  stat_ellipse(aes(fill = species, color = treatment), geom = 'polygon', alpha = 0.4, size = 3) +
+  geom_point(stat = 'identity', size = 15, , alpha = 0.6) +
+  # geom_errorbar(data = summ, inherit.aes = FALSE,
+                # aes(x = x, ymin = y - yse, ymax = y + yse, colour = species), width = 0, size = 3) +
+  # geom_errorbarh(data = summ, inherit.aes = FALSE,
+                 # aes(y = y, xmin = x - xse, xmax = x + xse, colour = species), width = 0, size = 3) +
+  # geom_point(data = summ, aes(x, y), size = 15) +
+  scale_color_manual(values = c('white', 'black', '#F5D76E', '#0F9176',  '#793E0E')) +
+  # scale_color_manual(values = c( '#B19A04', '#25C55B',  '#793E0E')) +
+  scale_fill_manual(values = c('#F5D76E', '#0F9176',  '#793E0E')) +
+  genTheme() +
+  labs(y = 'Molecular Feature Eveness', x = 'Molecular Feature Richness') +
+  theme(legend.position = "None")
+dev.off()
 
 #Increased diversity of lower intensity features in guinea grass and milo
 pdf('./darkRemin/plots/shannonDiversity.pdf', width = 8, height = 8)
@@ -1031,9 +1367,10 @@ unburnedPlantDiversity%>%
          treatment = fct_relevel(treatment, 'Unburned'))%>%
   ggplot(aes(treatment, shannon, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  scale_fill_manual(values = unburnBurnColors) +
   geom_violin() +
-  geom_point(stat = 'identity', color = 'white') +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   genTheme() +
   labs(y = 'Shannon Diversity Index', x = 'Treatment')
 dev.off()
@@ -1041,8 +1378,8 @@ dev.off()
 
 # MS -- Stats - ANOVA Diversity, number and intensity of metabolites -------------------------------------
 #Shannon diversity anova
-shannonAov <- unburnedPlantDiversity%>%
-  aov(shannon ~ species*treatment, data = .)%>%
+evennessAov <- unburnedPlantDiversity%>%
+  aov(eveness ~ species*treatment, data = .)%>%
   tidy()
 
 #NumFeatures anova
@@ -1065,9 +1402,9 @@ featureIntensityAov<- msWdf%>%
   tidy()
 
 #Combining all three of these and correcting for false discovery
-combinedShannonFeaturesFdr <- shannonAov%>%
+combinedShannonFeaturesFdr <- evennessAov%>%
   filter(term != 'Residuals')%>%
-  mutate(test = 'shannon')%>%
+  mutate(test = 'evenness')%>%
   bind_rows(numFeaturesAov%>%
               filter(term != 'Residuals')%>%
               mutate(test = 'numFeatures'),
@@ -1165,8 +1502,8 @@ annotations <- burnUnburnHcaDf%>%
   column_to_rownames(var = 'sample')%>%
   select(-c(3:ncol(.)))
 
-annotationColors <- list(treatment = c('Unburned' = '#47704A', 'Burned' = '#292F30'),
-                         species = c('Milo' = '#793E0E', 'Haole koa' = '#B4D699', 'Guinea Grass' = '#B19A04'))
+annotationColors <- list(treatment = c('Unburned' = '#B4D699', 'Burned' = '#292F30'),
+                         species = c('Milo' = '#793E0E', 'Haole koa' = '#129176', 'Guinea Grass' = '#F5D76E'))
 
 burnUnburnClusterDendo<- pheatmap::pheatmap(burnUnburnHcaDf, cluster_rows = dendo, 
                                             color = brewer.pal(n = 9, name = "Greys"),
@@ -1183,11 +1520,11 @@ dev.off()
 
 
 # MS -- Visualizations - NOSC, N, P of burned plants ----------------------
-burnUnburnElementalComp <- msWdf%>%
+burnUnburnElements <- msWdf%>%
   filter(species != 'DOM')%>%
   left_join(siriusRaw%>%
               select(featureNumber, C:P), by = 'featureNumber')%>%
-  group_by(uniqueID, species, replicate, treatment)%>%
+  group_by(uniqueID, loading, species, replicate, treatment)%>%
   mutate(p2c = P/C,
          n2c = N/C,
          o2c = O/C,
@@ -1204,28 +1541,55 @@ burnUnburnElementalComp <- msWdf%>%
          weightH2c = h2c*propXic,
          weightNOSC = NOSC*propXic,
          weightGcox = gCOX*propXic)%>%
-  filter(n2c < 1)%>%
+  filter(n2c < 1)
+
+burnUnburnElementalComp <- burnUnburnElements%>%
+  summarize_if(is.numeric, mean, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Unburned'))
+
+burnUnburnNOSC <- burnUnburnElements%>%
   summarize_if(is.numeric, sum, na.rm = TRUE)%>%
   ungroup()%>%
   mutate(treatment = as.factor(treatment),
          treatment = fct_relevel(treatment, 'Unburned'))
-  
+
+# Calculating the mean values to plot on the scatter instead of ellipses
+meanPointsN2c <- burnUnburnElementalComp%>%
+  group_by(species, treatment) %>%
+  summarise(x = mean(weightO2c), 
+            y = mean(weightN2c),
+            xse = sd(weightO2c)/sqrt(n()), 
+            yse = sd(weightN2c)/sqrt(n()),
+            .groups = "drop")
+
 pdf('./darkRemin/plots/burnUnburnO2cVsN2c.pdf', width = 15, height = 10)
 burnUnburnElementalComp%>%
-  ggplot(aes(weightO2c, weightN2c, color = treatment)) +
+  ggplot(aes(weightO2c, weightN2c, shape = treatment)) +
   # facet_wrap(~species) +
   # geom_violin() +
-  geom_point(stat = 'identity', size = 10) +
-  geom_point(aes(color = species), stat = 'identity', size = 5) +
-  scale_color_manual(values = c('#47704A', '#292F30','#B19A04', '#B4D699',  '#793E0E')) +
-  genTheme()
+  # geom_point(stat = 'identity', size = 10) +
+  geom_point(aes(color = species), stat = 'identity', size = 15, alpha = 0.6) +
+  stat_ellipse(aes(fill = species, color = treatment), geom = 'polygon', alpha = 0.2, size = 3) +
+  # geom_errorbar(data = meanPointsN2c, inherit.aes = FALSE,
+                # aes(x = x, ymin = y - yse, ymax = y + yse, colour = species), width = 0, size = 3) +
+  # geom_errorbarh(data = meanPointsN2c, inherit.aes = FALSE,
+                 # aes(y = y, xmin = x - xse, xmax = x + xse, colour = species), width = 0, size = 3) +
+  # geom_point(data = meanPointsN2c, aes(x, y, color = species), size = 15) +
+  scale_color_manual(values = c('grey', 'black', '#F5D76E', '#129176',  '#793E0E')) +
+  # scale_color_manual(values = c('#B19A04', '#25C55B',  '#793E0E')) +
+  scale_fill_manual(values = c('#F5D76E', '#129176',  '#793E0E')) +
+  genTheme() +
+  theme(legend.position = 'None')
 dev.off()
+
 
 pdf('./darkRemin/plots/burnUnburnElementViolins.pdf', width = 8, height = 8)
 burnUnburnElementalComp%>%
   ggplot(aes(treatment, weightN2c, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  scale_fill_manual(values = unburnBurnColors) +
   geom_violin() +
   geom_point(stat = 'identity', color = 'white') +
   genTheme()
@@ -1234,7 +1598,7 @@ burnUnburnElementalComp%>%
 burnUnburnElementalComp%>%
   ggplot(aes(treatment, weightO2c, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  scale_fill_manual(values = unburnBurnColors) +
   geom_violin() +
   geom_point(stat = 'identity', color = 'white') +
   genTheme() 
@@ -1242,7 +1606,7 @@ burnUnburnElementalComp%>%
 burnUnburnElementalComp%>%
   ggplot(aes(treatment, weightP2c, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  scale_fill_manual(values = unburnBurnColors) +
   geom_violin() +
   geom_point(stat = 'identity', color = 'white') +
   genTheme() 
@@ -1250,20 +1614,33 @@ burnUnburnElementalComp%>%
 burnUnburnElementalComp%>%
   ggplot(aes(treatment, weightH2c, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
+  scale_fill_manual(values = unburnBurnColors) +
   geom_violin() +
   geom_point(stat = 'identity', color = 'white') +
   genTheme() 
 dev.off()
 
 pdf('./darkRemin/plots/burnUnburnNOSC.pdf', width = 15, height = 10)
-burnUnburnElementalComp%>%
+burnUnburnNOSC%>%
   ggplot(aes(treatment, weightNOSC, fill = treatment)) +
   facet_wrap(~species) +
-  scale_fill_manual(values = c('#47704A', '#292F30')) +
-  geom_violin() +
-  geom_point(stat = 'identity', color = 'white') +
+  scale_fill_manual(values = unburnBurnColors) +
+  geom_boxplot(color = 'white') +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   genTheme() 
+
+burnUnburnElementalComp%>%
+  ggplot(aes(weightN2c, weightNOSC, shape = treatment)) +
+  # facet_wrap(~species) +
+  # geom_violin() +
+  # geom_point(stat = 'identity', size = 10) +
+  geom_point(aes(color = species), stat = 'identity', size = 15) +
+  stat_ellipse(aes(fill = species, color = treatment), geom = 'polygon', alpha = 0.2, size = 3) +
+  scale_color_manual(values = c('white', 'black', '#F5D76E', '#129176',  '#793E0E')) +
+  scale_fill_manual(values = c('#F5D76E', '#129176',  '#793E0E')) +
+  genTheme() +
+  theme(legend.position = 'None')
 dev.off()
 
 # MS -- Stats - elemental Composition -------------------------------------
@@ -1299,13 +1676,13 @@ plantElementalCompTukey%>%
   
 
 #                                              Mass spec of remineralization bottles --------
-# MS -- Visualizations - expectation for lability of dissolved metabolites at T0  --------
-solubleMetaboliteElements <- msWdf%>%
+# MS -- Visualizations - NOSC, N, P, expectation for lability of dissolved metabolites at T0  --------
+solubleMetaboliteElementsDf <- msWdf%>%
   filter(species == 'DOM',
          timepoint == 'T0',
          featureNumber %in% allPlantMetabolites)%>%
   left_join(siriusRaw%>%
-              select(featureNumber, C:P), by = 'featureNumber')%>%
+              select(featureNumber, C:I), by = 'featureNumber')%>%
   group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
   mutate(p2c = P/C,
          n2c = N/C,
@@ -1314,61 +1691,100 @@ solubleMetaboliteElements <- msWdf%>%
          propXic = xic/sum(xic),
          NOSC = (-((4*C + H - 3*N - 2*O + 5*P - 2*S)/C)+4),
          NOSC = ifelse(NOSC <= -4 | NOSC >= 4 , NA_real_, NOSC),
-         # x = xic*C,
-         # weight = x/sum(x, na.rm = TRUE),
+         AI = (1 + C - O - S - H/2)/(C - O - S - N - P),
+         x = xic*C,
+         weight = x/sum(x, na.rm = TRUE),
          gCOX = (60.3) - 28.5*NOSC,
          weightN2c = n2c*propXic,
          weightP2c = p2c*propXic,
          weightO2c = o2c*propXic,
          weightH2c = h2c*propXic,
-         weightNOSC = NOSC*propXic,
-         weightGcox = gCOX*propXic)%>%
+         weightNOSC = NOSC*weight,
+         weightGcox = gCOX*propXic,
+         weightAI = AI*weight)%>%
   ungroup()%>%
   group_by(uniqueID, replicate, treatment, loading, timepoint)%>%
-  filter(n2c < 1)%>%
+  filter(n2c < 1)
+
+solubleMetaboliteNOSC <- solubleMetaboliteElementsDf%>%
   summarize_if(is.numeric, sum, na.rm = TRUE)%>%
   ungroup()%>%
   mutate(treatment = as.factor(treatment),
          treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
   left_join(startingNitrogen, by = c('treatment', 'loading' , 'replicate'))
 
-pdf('./darkRemin/plots/solubleMetaboliteNOSC.pdf', width = 15, height = 10)
-solubleMetaboliteElements%>%
+solubleMetaboliteAI <- solubleMetaboliteElementsDf%>%
+  filter(!is.na(AI),
+         !is.infinite(AI))%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))
+  
+  
+solubleMetaboliteElements <- solubleMetaboliteElementsDf%>%
+  summarize_if(is.numeric, mean, na.rm = TRUE)%>%
+    ungroup()%>%
+    mutate(treatment = as.factor(treatment),
+           treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+    left_join(startingNitrogen, by = c('treatment', 'loading' , 'replicate'))
+
+pdf('./darkRemin/plots/solubleMetaboliteNOSC.pdf', width = 20, height = 10)
+solubleMetaboliteNOSC%>%
   ggplot(aes(treatment, weightNOSC, fill = treatment)) +
   geom_violin() +
-  geom_point(size = 6) +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   scale_fill_manual(values = treatmentColors) +
-  genTheme()
+  genTheme() +
+  theme(legend.position = 'None') + 
+
+solubleMetaboliteAI%>%
+  ggplot(aes(treatment, weightAI, fill = treatment)) +
+  geom_violin() +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme() +
+  theme(legend.position = 'None')
 dev.off()
 
 pdf('./darkRemin/plots/solubleMetaboliteElements.pdf', width = 8, height = 10)
 solubleMetaboliteElements%>%
   ggplot(aes(treatment, weightN2c, fill = treatment)) +
   geom_violin() +
-  geom_point(size = 6) +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   scale_fill_manual(values = treatmentColors) +
-  genTheme()
+  genTheme()+
+  theme(legend.position = 'None')
 
 solubleMetaboliteElements%>%
   ggplot(aes(treatment, weightO2c, fill = treatment)) +
   geom_violin() +
-  geom_point(size = 6) +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   scale_fill_manual(values = treatmentColors) +
-  genTheme()
+  genTheme()+
+  theme(legend.position = 'None')
 
 solubleMetaboliteElements%>%
   ggplot(aes(treatment, weightH2c, fill = treatment)) +
   geom_violin() +
-  geom_point(size = 6) +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   scale_fill_manual(values = treatmentColors) +
-  genTheme()
+  genTheme()+
+  theme(legend.position = 'None')
 
 solubleMetaboliteElements%>%
   ggplot(aes(treatment, weightP2c, fill = treatment)) +
   geom_violin() +
-  geom_point(size = 6) +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
   scale_fill_manual(values = treatmentColors) +
-  genTheme()
+  genTheme()+
+  theme(legend.position = 'None')
 dev.off()
 
 pdf('./darkRemin/plots/solubleMetaboliteXIC.pdf', width = 15, height = 10)
@@ -1381,13 +1797,185 @@ solubleMetaboliteElements%>%
   genTheme()
 dev.off()
 
+solubleMetaboliteElements%>%
+  left_join(docClean, by = c('treatment', 'loading', 'replicate', 'timepoint'))%>%
+  mutate(log10 = log10(xic),
+         log10Doc = log10(NPOC))%>%
+  group_by(treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, mean, na.rm = TRUE)%>%
+  ungroup()%>%
+  ggplot(aes(log10Doc, log10, color = treatment)) +
+  geom_point(size = 6) +
+  geom_smooth(method = 'lm') +
+  scale_color_manual(values = treatmentColors) +
+  genTheme()
+
+docVsSolubleLm <- solubleMetaboliteElements%>%
+  left_join(docClean, by = c('treatment', 'loading', 'replicate', 'timepoint'))%>%
+  mutate(log10 = log10(xic),
+         log10Doc = log10(NPOC))%>%
+  group_by(treatment, loading, timepoint)%>%
+  summarize_if(is.numeric, mean, na.rm = TRUE)%>%
+  ungroup()%>%
+  filter(treatment != 'Control')%>%
+  group_by(treatment)%>%
+  nest()%>%
+  mutate(data = map(data, ~lm(log10 ~ log10Doc, data = .x)%>%
+                      summary()),
+         fullSum = map(data, ~tidy(.x)%>%
+                         filter(term == 'log10Doc')),
+         r2 = map(data, ~.x$r.squared),
+         df = map(data, ~.x$df[[2]]))%>%
+  unnest(c(fullSum, df, r2))%>%
+  ungroup()%>%
+  mutate(FDR = p.adjust(p.value, method = 'BH'))
+
+
+# MS -- Stats -- soluble molecule compound classes ---------
+solubleCompoundClasses <- msWdf%>%
+  filter(species == 'DOM',
+         timepoint == 'T0',
+         featureNumber %in% allPlantMetabolites)%>%
+  left_join(canopusRaw%>%
+              select(featureNumber, superclass, class, subclass), 
+            by = 'featureNumber')%>%
+  group_by(treatment, loading, replicate, superclass)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))
+
+compoundClassLmer <- solubleCompoundClasses%>%
+  mutate(asin = asin(sqrt(ra)))%>%
+  group_by(superclass)%>%
+  filter(sum(ra) > 0)%>%
+  nest()%>%
+  mutate(lmer = map(data, ~lmer(asin ~ treatment + (1|loading), data = .x)%>%
+                      car::Anova()),
+         emmeans = map(data, ~lmer(asin ~ treatment + (1|loading), data = .x)%>%
+                         emmeans(pairwise ~ treatment, adjust = "tukey")%>%
+                         summary()%>%
+                         as.data.frame(.$contrasts)))
+
+compoundClassLmerPvals <- compoundClassLmer%>%
+  unnest(lmer)%>%
+  ungroup()%>%
+  mutate(fdr = p.adjust(`Pr(>Chisq)`, method = 'BH'))%>%
+  filter(fdr < 0.05)
+
+sigSuperclasses <- compoundClassLmerPvals%>% 
+  pull(superclass)
+
+
+compoundClassEmmeansPvals <- compoundClassLmer%>%
+  filter(superclass %in% sigSuperclasses)%>%
+  unnest(emmeans)%>%
+  ungroup()%>%
+  filter(!is.na(p.value))%>%
+  mutate(fdr = p.adjust(p.value, method = 'BH'))%>%
+  filter(fdr < 0.05)
+
+compoundClassLimiter <- compoundClassEmmeansPvals%>%
+  # group_by(superclass)%>%
+  # filter(contrast %in% c('Inorganic - Unburned', 'Control - Unburned', 'Control - Burned', 'Inorganic - Burned'),
+         # min(estimate) < 0)%>%
+  pull(superclass)%>%
+  unique()
+
+compoundClassEmmeansPvals%>%
+  filter(superclass %in% compoundClassLimiter)
+
+
+# MS -- Visualizations -- PCA of enriched superclasses --------------------
+pcaDf <- solubleCompoundClasses%>%
+  filter(superclass %in% compoundClassLimiter)%>%
+  select(treatment, loading, replicate, superclass, asin)%>%
+  pivot_wider(names_from = 'superclass', values_from = 'asin')
+  # unite(sample, c('treatment', 'loading', 'replicate'), sep = '_')%>%
+  # column_to_rownames(var = 'sample')
+
+pca <- prcomp(pcaDf[4:ncol(pcaDf)], center = TRUE, scale. = TRUE)
+
+pcagg <- as.data.frame(pca$x)
+pcagg$treatment <- pcaDf$treatment
+pcagg$loading <- pcaDf$loading
+
+varExplained <- pca$sdev^2 / sum(pca$sdev^2)
+
+pcagg%>%
+  ggplot(aes(PC1, PC2, color = treatment)) +
+  geom_point(size = 15) +
+  scale_color_manual(values = treatmentColors) +
+  labs(x = sprintf("PC1 (%.1f%%)", 100 * varExplained[1]),
+       y = sprintf("PC2 (%.1f%%)", 100 * varExplained[2])) +
+  genTheme()
+
+pdf('./darkRemin/plots/pcaSuperclassEnrichment.pdf', width = 15, height = 10)
+factoextra::fviz_pca_biplot(pca, habillage = pcaDf$treatment,
+                            addEllipses = TRUE, label = 'none',
+                            palette = treatmentColors,
+                            pointsize = 15,    
+                            pointshape = 19,   
+                            arrowsize = 0, 
+                            alpha.ind = 0.9,
+                            mean.point = FALSE,
+                            legend.position = NULL,
+                            ggtheme = genTheme()) +
+  theme(legend.position = "none") +
+factoextra::fviz_pca_var(pca, label = 'none',
+                         ggtheme = genTheme())
+  # theme(panel.grid.major = element_line(color = "grey80", linewidth = 0.5),
+  #       panel.grid.minor = element_line(color = "grey90", linewidth = 0.25))
+factoextra::fviz_pca_var(pca, ggtheme = genTheme()) 
+dev.off()
+
+# MS -- Visualizations -- solbule heterocyclic compounds ---------
+
+pdf('./darkRemin/plots/solubleCompoundClasses.pdf', width = 15, height = 10)
+solubleCompoundClasses%>%
+  filter(superclass %in% compoundClassLimiter)%>%
+  ggplot(aes(treatment, ra, fill = treatment)) +
+  geom_boxplot() +
+  geom_point(stat = 'identity', color = 'grey', size = 5) +
+  geom_point(stat = 'identity', color = 'white', size = 3) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme()+
+  facet_wrap(~superclass, scales = 'free_y') +
+  theme(legend.position = 'None') +
+  labs(y = 'Relative abundance')
+dev.off()
+
+
+# MS -- Stats -- soluble heterocyclic compounds ---------------------------
+solubleCompoundClasses%>%
+  filter(superclass %like% '%heterocyc%')%>%
+  mutate(asin = asin(sqrt(ra)))%>%
+  lmer(asin ~ treatment + (1|loading), data = .)%>%
+  car::Anova()
+
+solubleCompoundClasses%>%
+  filter(superclass %like% '%heterocyc%')%>%
+  mutate(asin = asin(sqrt(ra)))%>%
+  lmer(asin ~ treatment + (1|loading), data = .)%>%
+  emmeans(pairwise ~ treatment, adjust = "tukey")%>%
+  summary()%>%
+  as.data.frame(.$contrasts)
+
 
 # MS -- Stats -- GAM soluble metabolites at T0 ----------------------------
-solubleMetabolitesGAMdf <- solubleMetaboliteElements%>%
+solubleMetabolitesGAMdf <- reminWdf%>%
+  filter(timepoint == 'T0')%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))%>%
+  group_by(uniqueID, replicate, treatment, loading)%>%
+  summarize_if(is.numeric, sum)%>%
+  ungroup()%>%
+  select(treatment, replicate, loading, xic)%>%
   filter(treatment != 'Control')%>%
-  mutate(log10 = log10(xic),
+  mutate(log10 = log10(xic + 1),
          loading = as.numeric(loading),
-         loadingLog = log10(loading),
+         loadingMg = loading*1000,
+         loadingLog = log10(loadingMg),
          treatment = as.factor(as.character(treatment)),
          treatment = fct_relevel(treatment, 'Burned'))
 
@@ -1419,7 +2007,8 @@ anova.gam(solubleGAM1)
 concrvity(solubleGAM1)
 
 # MS -- Stats - GAM slope changes soluble metabolites at T0 -------------------
-solubleMetabolitesd1 <- derivatives(solubleGAM1, type = "central", order = '1')
+solubleMetabolitesd1 <- derivatives(solubleGAM1, type = "central", order = '1')%>%
+  mutate(loadingMg = 10^loadingLog)
 
 #This will identify where there are peaks or troughs in the slope (first derivative)
 # So when there is a peak or a trough that means that the acceleration is direction is changing. ie. it was increasing and now it is decreasing.
@@ -1428,16 +2017,14 @@ solubleSlopeChanges <- solubleMetabolitesd1 %>%
   group_by(.smooth) %>%
   mutate(difference = .derivative - lag(.derivative),
          slope_change = sign(difference) != lag(sign(difference)),
-         loading = 10^loadingLog)%>%
+         loading = 10^loadingLog - 1)%>%
   filter(slope_change == TRUE)
 
 # MS -- Visualiztaion -- GAM solubleMetabolites ----------------------------------------
-draw(solubleGAM1)
-
 #Checking for overlap between the smooths
 solubleMetabolitesSmoothDifferences <- difference_smooths(solubleGAM1, smooth = "s(loadingLog)", group_means = TRUE)
 
-solubleMetabolitesSmoothDifferences%>%
+solubleMetabolitesSmoothCompare <- solubleMetabolitesSmoothDifferences%>%
   filter(.level_1 != 'Inorganic')%>%
   mutate(loading = 10^loadingLog,
          significant = .lower_ci > 0 | .upper_ci < 0)%>%
@@ -1470,35 +2057,36 @@ solubleMetaboliteSmooths <- smooth_estimates(solubleGAM1) %>%
 # plotting the smooths for soluble Metabolites on raw data
 pdf('./darkRemin/plots/solubleMetabolitesGAM.pdf', width = 15, height = 10)
 solubleMetabolitesd1%>%
-  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  ggplot(aes(loadingMg, .derivative, color = treatment)) +
   geom_line(aes(group = treatment), size = 3) +  
   geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
-  geom_vline(data = solubleSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  # geom_vline(data = solubleSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Soluble Metabolites)' ) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'fʻ(Soluble Metabolites)' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
+
 ggplot() +
-  geom_point(data = solubleMetabolitesGAMdf, aes(x = loading, y = log10, color = treatment), size = 4) +
+  geom_point(data = solubleMetabolitesGAMdf, aes(x = loadingMg, y = log10, color = treatment), size = 8) +
   geom_line(data = solubleMetaboliteSmooths, aes(x = loading, y = .estimate, color = treatment),
             size = 3) +  
   geom_ribbon(data = solubleMetaboliteSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop(Soluble ~Metabolite ~Intensity, ~(log[10] ~XIC)))) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = bquote(atop(Soluble ~Metabolite ~Intensity, ~(log[10] ~XIC)))) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
-solubleMetabolitesSmoothDifferences%>%
+  solubleMetabolitesSmoothDifferences%>%
   filter(.level_1 != 'Inorganic')%>%
-  mutate(loading = 10^loadingLog)%>%
+  mutate(loading = 10^loadingLog - 1)%>%
   ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
   geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
   geom_line(size = 3) +  
@@ -1506,8 +2094,8 @@ solubleMetabolitesSmoothDifferences%>%
   scale_color_manual(values = diffColors) +
   scale_fill_manual(values = diffColors) +
   genTheme() +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Soluble Metabolite difference from Burned' ) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Soluble Metabolite difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -1515,8 +2103,8 @@ dev.off()
 
 # MS -- Stats - lmer elements between treatments at T0 --------------------------
 solubleElementLmer <- solubleMetaboliteElements%>%
-  select(replicate, treatment, loading, timepoint, weightNOSC, weightN2c, weightP2c, weightO2c, weightH2c)%>%
-  pivot_longer(weightNOSC:weightH2c, names_to = 'variable', values_to = 'values')%>%
+  select(replicate, treatment, loading, timepoint, weightN2c, weightP2c, weightO2c, weightH2c)%>%
+  pivot_longer(weightN2c:weightH2c, names_to = 'variable', values_to = 'values')%>%
   filter(timepoint == 'T0')%>%
   group_by(variable)%>%
   nest()%>%
@@ -1526,14 +2114,45 @@ solubleElementLmer <- solubleMetaboliteElements%>%
            emmeans(pairwise ~ treatment, adjust = "tukey")%>%
              summary()%>%
              as.data.frame(.$contrasts)))
-  
 
-solubleElementLmer%>%
+
+## Now the same stats for NOSC
+solubleNOSCLmer <- solubleMetaboliteNOSC%>%
+  select(replicate, treatment, loading, timepoint, weightNOSC)%>%
+  mutate(variable = 'NOSC')%>%
+  filter(timepoint == 'T0')%>%
+  group_by(variable)%>%
+  nest()%>%
+  mutate(lmer = map(data, ~lmer(weightNOSC ~ treatment + (1|loading), data = .x)%>%
+                      car::Anova()),
+         emmeans = map(data, ~lmer(weightNOSC ~ treatment + (1|loading), data = .x)%>%
+                         emmeans(pairwise ~ treatment, adjust = "tukey")%>%
+                         summary()%>%
+                         as.data.frame(.$contrasts)))
+
+## Now the same stats for 
+solubleAILmer <- solubleMetaboliteAI%>%
+  select(replicate, treatment, loading, timepoint, AI, weightAI)%>%
+  mutate(variable = 'AI')%>%
+  filter(timepoint == 'T0')%>%
+  group_by(variable)%>%
+  nest()%>%
+  mutate(lmer = map(data, ~lmer(weightAI ~ treatment + (1|loading), data = .x)%>%
+                      car::Anova()),
+         emmeans = map(data, ~lmer(weightAI ~ treatment + (1|loading), data = .x)%>%
+                         emmeans(pairwise ~ treatment, adjust = "tukey")%>%
+                         summary()%>%
+                         as.data.frame(.$contrasts)))
+
+# Joining elements and NOSC together for FDR corrections
+solubleNOSCLmer%>%
+  bind_rows(solubleElementLmer, solubleAILmer)%>%
   unnest(lmer)%>%
   ungroup()%>%
   mutate(lmerFDR = p.adjust(`Pr(>Chisq)`, method = 'BH'))
 
-solubleElementsReportTable <- solubleElementLmer%>%
+solubleElementsReportTable <- solubleNOSCLmer%>%
+  bind_rows(solubleElementLmer, solubleAILmer)%>%
   unnest(lmer)%>%
   ungroup()%>%
   mutate(lmerFDR = p.adjust(`Pr(>Chisq)`, method = 'BH'))%>%
@@ -1541,6 +2160,7 @@ solubleElementsReportTable <- solubleElementLmer%>%
   unnest(emmeans)%>%
   ungroup()%>%
   mutate(emmeansFDR = p.adjust(p.value, method = 'BH'))
+
 
 # MS -- Stats - lmer remineralization T0-TF ------------------------------
 # Out of the 9,827 observed plant metabolites, 6,962 were observable at any concentration once dissolved in seawater
@@ -1586,12 +2206,12 @@ degradationPvalues <- degradationLmer%>%
   mutate(fdr = p.adjust(pvals, method = 'BH'))%>%
   filter(fdr < 0.05)
 
-# 752 features significantly decrease from T0 to TF (10.8% of plant metabolites were labile)
+# 819 features significantly decrease from T0 to TF (10.8% of plant metabolites were labile)
 sigDecrease <- degradationPvalues%>%
   filter(featureNumber %in% decreasingFeatures)%>%
   pull(featureNumber)
 
-# 262 features significantly increase from T0 to TF
+# 308 features significantly increase from T0 to TF
 sigIncrease <- degradationPvalues%>%
   filter(featureNumber %in% increasingFeatures)%>%
   pull(featureNumber)
@@ -1637,7 +2257,18 @@ intersect(intersect(combinedBurned, combined), sigDecrease)%>%
   length()
 
 
-
+# MS -- Stats - Counting how many burned metabolites are labile -----------
+msWdf%>%
+  filter(species == 'DOM',
+         treatment == 'Burned',
+         !featureNumber %in% combined,
+         featureNumber %in% allPlantMetabolites)%>%
+  group_by(featureNumber)%>%
+  filter(sum(xic) > 0)%>%
+  ungroup()%>%
+  pull(featureNumber)%>%
+  unique()%>%
+  length()
 
 # MS -- Visualizations - decreased xic in remin ---------------------------
 reminWdf <- msWdf%>%
@@ -1764,8 +2395,10 @@ dev.off()
 decreaseGAMdf <- decreaseDf%>%
   filter(treatment != 'Control',
          !is.na(logXic))%>%
+  # bind_rows(decreaseControlList0Add)%>%
   mutate(loading = as.numeric(loading),
-         loadingLog = log10(loading),
+         loadingMg = loading*1000,
+         loadingLog = log10(loadingMg + 1),
          treatment = as.factor(as.character(treatment)),
          treatment = fct_relevel(treatment, 'Burned'))
 
@@ -1797,7 +2430,8 @@ anova.gam(decreaseGAM1)
 concrvity(decreaseGAM1)
 
 # MS -- Stats - GAM slope changes of decreased xic in remin-------------------
-decreaseMetabolitesd1 <- derivatives(decreaseGAM1, type = "central", order = '1')
+decreaseMetabolitesd1 <- derivatives(decreaseGAM1, type = "central", order = '1')%>%
+  mutate(loadingMg = 10^loadingLog)
 
 #This will identify where there are peaks or troughs in the slope (first derivative)
 # So when there is a peak or a trough that means that the acceleration is direction is changing. ie. it was increasing and now it is decreasing.
@@ -1810,14 +2444,14 @@ decreaseSlopeChanges <- decreaseMetabolitesd1 %>%
   filter(slope_change == TRUE)
 
 
-# MS -- Visualiztaion -- GAM decreassing metabolites ----------------------------------------
+# MS -- Visualiztaion -- GAM decreasing metabolites ----------------------------------------
 draw(decreaseGAM1)
 
 #Checking for significant differences between the smooths
 decreaseSmoothDifferences <- difference_smooths(decreaseGAM1, smooth = "s(loadingLog)", group_means = TRUE)
 
 
-decreaseSmoothDifferences%>%
+decreaseSmoothCompare <- decreaseSmoothDifferences%>%
   filter(.level_1 != 'Inorganic')%>%
   mutate(loading = 10^loadingLog,
          significant = .lower_ci > 0 | .upper_ci < 0)%>%
@@ -1848,35 +2482,32 @@ decreaseSmooths <- smooth_estimates(decreaseGAM1) %>%
 
 
 
-# plotting the smooths for SGR
+# plotting the smooths for decreased remin
 pdf('./darkRemin/plots/decreaseReminGAM.pdf', width = 15, height = 10)
 decreaseMetabolitesd1%>%
-  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  ggplot(aes(loadingMg, .derivative, color = treatment)) +
   geom_line(aes(group = treatment), size = 3) +  
   geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
-  geom_vline(data = decreaseSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_x_log10(breaks = c(0, 10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(depleted metabolite intensity)' ) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'fʻ(depleted metabolite intensity)' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
 
 ggplot() +
-  geom_point(data = decreaseGAMdf, aes(x = loading, y = logXic, color = treatment), size = 4) +
+  geom_point(data = decreaseGAMdf, aes(x = loadingMg, y = logXic, color = treatment), size = 8) +
   geom_line(data = decreaseSmooths, aes(x = loading, y = .estimate, color = treatment),
             size = 3) +  
   geom_ribbon(data = decreaseSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  geom_vline(data = decreaseSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
-
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop('Decreased metabolite', 'intensity between timepoints'))) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = bquote(atop('Decreased metabolite', 'intensity between timepoints'))) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
@@ -1885,52 +2516,85 @@ decreaseSmoothDifferences%>%
   mutate(loading = 10^loadingLog)%>%
   ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
   geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
-  geom_line(size = 3) +  
+  geom_line(size = 3) + 
   geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
   scale_color_manual(values = diffColors) +
   scale_fill_manual(values = diffColors) +
   genTheme() +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Depleated metabolite intensity difference from Burned' ) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Depleated metabolite intensity difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
 
 
 # MS -- Stats - regression -- ratio of soluble metabolites to decreased metabolites --------
+
+
+
 ratioGamdf <- decreaseGAMdf%>%
-  select(treatment, replicate, loading, loadingLog, logXic)%>%
+  select(treatment, replicate, loading, T0, deltaXic, logXic)%>%
   rename(decreaseLog = logXic)%>%
-  left_join(solubleMetabolitesGAMdf%>%
-              select(replicate, treatment, loading, log10)%>%
-              rename(solubleLog = log10),
-            by = c('treatment', 'replicate', 'loading'))
+  mutate(startingLogXic = log10(T0 + 1),
+         percentUtilization = deltaXic/T0,
+         loadingMg = loading*1000,
+         logLoading = log10(loadingMg))
+  # left_join(solubleTIC%>%
+  #             mutate(loading = as.numeric(loading))%>%
+  #             select(replicate, treatment, loading, startingLogXic),
+  #           by = c('treatment', 'replicate', 'loading'))
 
 
 ratioGamdf%>%
   group_by(treatment)%>%
   nest()%>%
-  mutate(data = map(data, ~ lm(decreaseLog ~ solubleLog, data = .x)%>%
-                                 summary()),
-                    fullSum = map(data, ~tidy(.x)%>%
-                                    filter(term == 'solubleLog')),
-                    r2 = map(data, ~.x$r.squared),
-                    df = map(data, ~.x$df[[2]]))%>%
+  mutate(data = map(data, ~ lm(decreaseLog ~ startingLogXic, data = .x)%>%
+                      summary()),
+         fullSum = map(data, ~tidy(.x)%>%
+                         filter(term == 'startingLogXic')),
+         r2 = map(data, ~.x$r.squared),
+         df = map(data, ~.x$df[[2]]))%>%
            unnest(c(fullSum, df, r2))%>%
            ungroup()%>%
            mutate(FDR = p.adjust(p.value, method = 'BH'))
+
+ratioGamdf%>%
+  group_by(treatment)%>%
+  nest()%>%
+  mutate(data = map(data, ~ lm(percentUtilization ~ logLoading, data = .x)%>%
+                      summary()),
+         fullSum = map(data, ~tidy(.x)%>%
+                         filter(term == 'logLoading')),
+         r2 = map(data, ~.x$r.squared),
+         df = map(data, ~.x$df[[2]]))%>%
+  unnest(c(fullSum, df, r2))%>%
+  ungroup()%>%
+  mutate(FDR = p.adjust(p.value, method = 'BH'))
+
 
 
 # MS -- Visualization - regression of soluble vs decreased metabolites --------
 pdf('./darkRemin/plots/solubleVsLabile.pdf', width = 15, height = 10)
 ratioGamdf%>%
-  ggplot(aes(solubleLog, decreaseLog, color = treatment)) +
+  ggplot(aes(x = startingLogXic, y= decreaseLog, color = treatment)) +
   geom_smooth(aes(group = treatment), method = 'lm', size = 3) +
-  geom_point(size = 2) +
+  geom_point(size = 6) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(y = 'Intensity of metabolites degraded', x = 'Intensity of soluble metabolites') +
+  labs(y = bquote(atop(Labile ~molecular ~features ~degradation, ~(log[10] ~Delta~XIC))), x = 'Intensity of soluble metabolites') +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+ratioGamdf%>%
+  ggplot(aes(x = loadingMg, y= percentUtilization, color = treatment)) +
+  geom_smooth(aes(group = treatment), method = 'lm', size = 3) +
+  geom_point(size = 6) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  genTheme() +
+  labs(y = 'Percent of labile XIC degraded', x = bquote(~Loading ~mg ~L^-1)) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -2007,6 +2671,7 @@ MuMIn::dredge(metabolitelmTest)
 
 lm(logXic ~ weightNOSC + weightN2c + weightP2c + weightH2c + weightO2c, data = modelingMetaboliteLability)%>%
   summary()
+
 
 # MS -- Visualization - proportion of soluble xic that is labile ----------------------------
 reminWdf%>%
@@ -2100,11 +2765,11 @@ oxDecreasedf%>%
   filter(treatment != 'Inorganic')%>%
   ggplot(aes(log10Slope, logXic, color = treatment)) +
   geom_smooth(aes(group = treatment), method = 'lm', size = 3) +
-  geom_point(size = 2) +
+  geom_point(size = 6) +
   geom_smooth(data = oxDecreaseInrganic, aes(group = treatment), method = 'lm', se = FALSE, size = 3, linetype = 'dashed') +
-  geom_point(data = oxDecreaseInrganic, size = 2) +
-  scale_color_manual(values = gamColors) +
-  scale_fill_manual(values = gamColors) +
+  geom_point(data = oxDecreaseInrganic, size = 6) +
+  scale_color_manual(values = c('#1E2122', '#B4D699', '#794F7E')) +
+  scale_fill_manual(values = c('#1E2122', '#B4D699', '#794F7E')) +
   genTheme() +
   labs(y = 'Depletion of Metabolite intensity', x = 'Oxygen utilization rate') +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
@@ -2137,7 +2802,7 @@ reminWdf%>%
   scale_color_manual(values = treatmentColors) +
   scale_y_log10() +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop('Metabolite Utilization Efficiency (MUE)', frac(paste(Delta, ' Specific growth rate'), 
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = bquote(atop('Metabolite Utilization Efficiency (MUE)', frac(paste(Delta, ' Specific growth rate'), 
                                                                                             paste(Delta, ' metabolite utilization'))))) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25))
 dev.off()
@@ -2161,7 +2826,8 @@ cueGAMdf <- reminWdf%>%
   mutate(growthEfficiency = sgr/deltaXic)%>%
   filter(treatment != 'Control')%>%
   mutate(loading = as.numeric(loading),
-         loadingLog = log10(loading),
+         loadingMg = loading*1000,
+         loadingLog = log10(loadingMg),
          logGrowth = log10(growthEfficiency),
          treatment = as.factor(as.character(treatment)),
          treatment = fct_relevel(treatment, 'Burned'))%>%
@@ -2194,7 +2860,8 @@ concrvity(cueGAM1, full = FALSE)
 
 
 # MS -- Stats - GAM slope changes metabolite utilization efficiency -------------------
-cued1 <- derivatives(cueGAM1, type = "central", order = '1', n = 80)
+cued1 <- derivatives(cueGAM1, type = "central", order = '1', n = 80)%>%
+  mutate(loadingMg = 10^loadingLog)
 
 #This will identify where there are peaks or troughs in the slope (first derivative)
 # So when there is a peak or a trough that means that the acceleration is direction is changing. ie. it was increasing and now it is decreasing.
@@ -2203,17 +2870,17 @@ cueSlopeChanges <- cued1 %>%
   group_by(.smooth) %>%
   mutate(difference = .derivative - lag(.derivative),
          slope_change = sign(difference) != lag(sign(difference)),
-         loading = 10^loadingLog)%>%
+         loading = 10^loadingLog - 1)%>%
   filter(slope_change == TRUE)
 
-# MS -- Visualiztaion -- GAM solubleMetabolites ----------------------------------------
+# MS -- Visualiztaion -- GAM MUE ----------------------------------------
 draw(cueGAM1)
 
 cueSmoothDifferences<- difference_smooths(cueGAM1, smooth = "s(loadingLog)",  group_means = TRUE)
 
-cueSmoothDifferences%>%
+cueSmoothCompare <- cueSmoothDifferences%>%
   filter(.level_1 != 'Inorganic')%>%
-  mutate(loading = 10^loadingLog,
+  mutate(loading = 10^loadingLog - 1,
          significant = .lower_ci > 0 | .upper_ci < 0)%>%
   filter(significant == FALSE)
 
@@ -2227,7 +2894,6 @@ cueBurnedIntercept <- cueCoefficientsGAM1[1]
 cueUnburnedIntercept <- cueCoefficientsGAM1["treatmentUnburned"]
 
 cueInorganicIntercept <- cueCoefficientsGAM1["treatmentInorganic"]
-
 
 
 cueSmooths <- smooth_estimates(cueGAM1) %>%
@@ -2245,29 +2911,29 @@ cueSmooths <- smooth_estimates(cueGAM1) %>%
 # plotting the smooths for SGR
 pdf('./darkRemin/plots/cueGAM.pdf', width = 15, height = 10)
 cued1%>%
-  ggplot(aes(10^loadingLog, .derivative, color = treatment)) +
+  ggplot(aes(loadingMg, .derivative, color = treatment)) +
   geom_line(aes(group = treatment), size = 3) +  
   geom_ribbon(aes(color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), alpha = 0.2, color = NA) +
-  geom_vline(data = cueSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  # geom_vline(data = cueSlopeChanges, aes(xintercept = loading, color = treatment), size = 2, linetype = 'dashed') +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'fʻ(Metabolite utilization rate)' ) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'fʻ(Metabolite utilization rate)' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 
 ggplot() +
-  geom_point(data = cueGAMdf, aes(x = loading, y = logGrowth, color = treatment), size = 4) +
+  geom_point(data = cueGAMdf, aes(x = loadingMg, y = logGrowth, color = treatment), size = 8) +
   geom_line(data = cueSmooths, aes(x = loading, y = .estimate, color = treatment),
             size = 3) +  
   geom_ribbon(data = cueSmooths, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
               alpha = 0.2, color = NA) +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
   scale_color_manual(values = gamColors) +
   scale_fill_manual(values = gamColors) +
   genTheme() +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = bquote(atop('Metabolite Utilization Efficiency (MUE)', ~log[10] ~frac(paste(Delta, ' Specific growth rate'), 
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = bquote(atop('Metabolite Utilization Efficiency (MUE)', ~log[10] ~frac(paste(Delta, ' Specific growth rate'), 
                                                                                                     paste(Delta, ' metabolite utilization'))))) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
@@ -2282,8 +2948,8 @@ cueSmoothDifferences%>%
   scale_color_manual(values = diffColors) +
   scale_fill_manual(values = diffColors) +
   genTheme() +
-  scale_x_log10(breaks = c(0.01, 0.05, 0.075, 0.1, 0.2, 0.4, 0.5)) +
-  labs(x = bquote(Loading ~(g ~mL^-1)), y = 'Metabolite utilization rate difference from Burned' ) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Metabolite utilization rate difference from Burned' ) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
         legend.position = 'None')
 dev.off()
@@ -2411,17 +3077,146 @@ decreasedStructures%>%
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 9))
 
 
+# MS -- Stats -- GAM nitrogen containing recalcitrant molecules -------------
+recalcitrantHeterocyclics <- reminWdf%>%
+  filter(activity == 'recalcitrant',
+         treatment != 'Control',
+         !uniqueID %in% c('R40', 'R49', 'R13'))%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Burned'))%>%
+  left_join(classyFireDf, by = 'featureNumber')%>%
+  # filter(N > 0)%>%
+  filter(superclass %like% '%heterocyc%')%>%
+  select(featureNumber, timepoint, replicate, treatment, loading, superclass, class, subclass, xic)%>%
+  pivot_wider(names_from = 'timepoint', values_from = 'xic')%>%
+  group_by(replicate, treatment, loading)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  group_by(treatment, loading)%>%
+  summarize_if(is.numeric, mean, na.rm = TRUE)%>%
+  ungroup()%>%
+  mutate(degraded = (T0 - TF)/T0,
+         # degraded = degraded - min(degraded), #This is making all the values positive so we can log10 transform it
+         # logDegraded = log10(degraded + 1),
+         loading = as.numeric(as.character(loading)),
+         loadingMg = loading*1000,
+         logLoading = log10(loadingMg))
+
+
+rNGAM1 <-  gam(degraded ~ s(logLoading, by = treatment, k = 7) + treatment,
+                data = recalcitrantHeterocyclics, method = "REML")
+
+rNGAM2 <-  gam(degraded ~ s(logLoading, k = 7) + treatment,
+                data = recalcitrantHeterocyclics, method = "REML")
+
+rNGAM3 <-  gam(degraded ~ s(logLoading, k = 7),
+                data = recalcitrantHeterocyclics, method = "REML")
+
+# Again the first model (most complex) is the best fit
+AIC(rNGAM1, rNGAM2, rNGAM3)
+
+# Checking that k is not too low and for normality in the data
+gam.check(rNGAM1)
+
+# Looking at the summarry of the GAM
+summary(rNGAM1)
+
+concrvity(rNGAM1, full = FALSE)
+
+
+# nitrogenContaining%>%
+#   group_by(treatment)%>%
+#   nest()%>%
+#   mutate(data = map(data, ~ lm(degraded ~ logLoading, data = .)%>%
+#                       summary()),
+#          fullSum = map(data, ~tidy(.x)%>%
+#                          filter(term == 'logLoading')),
+#          r2 = map(data, ~.x$r.squared),
+#          df = map(data, ~.x$df[[2]]))%>%
+#   unnest(c(fullSum, df, r2))%>%
+#   ungroup()%>%
+#   mutate(FDR = p.adjust(p.value, method = 'BH'))
+
+
+# MS -- Visualization -- Recalcitrant heterocyclics GAM ------------------------
+# calculating the intercept and the smooths so that they can be mapped back onto the real data
+#Since there are different intercepts for each smooth we have to calculate the offsets from the burned intercept
+rNCoefficientsGAM1 <- coef(rNGAM1)
+
+rNBurnedIntercept <- rNCoefficientsGAM1[1]
+
+rNUnburnedIntercept <- rNCoefficientsGAM1["treatmentUnburned"]
+
+rNInorganicIntercept <- rNCoefficientsGAM1["treatmentInorganic"]
+
+
+rNSmooths <- smooth_estimates(rNGAM1) %>%
+  add_confint()%>%
+  mutate(loading = 10^logLoading,
+         treatment_offset = case_when(treatment == "Burned"   ~ rNBurnedIntercept,
+                                      treatment == "Unburned" ~ rNBurnedIntercept + rNUnburnedIntercept,
+                                      treatment == 'Inorganic' ~ rNBurnedIntercept + rNInorganicIntercept),
+         .estimate  = .estimate  + treatment_offset,
+         .lower_ci  = .lower_ci  + treatment_offset,
+         .upper_ci  = .upper_ci  + treatment_offset,
+         significant = ifelse(treatment == 'Burned', 'significant', 'non-significant'))
+
+rNribbons <- rNSmooths%>%
+  filter(treatment == 'Burned')
+
+# Plotting the GAM curve, and 1st derivative of the smooths
+ggplot() +
+  geom_point(data = recalcitrantHeterocyclics, aes(x = loadingMg, y = degraded, color = treatment), size = 8, position = 'jitter') +
+  geom_line(data = rNSmooths, aes(x = loading, y = .estimate, color = treatment, linetype = significant),
+            size = 3) +  
+  geom_ribbon(data = rNribbons, aes(x = loading, y = .estimate, color = treatment, fill = treatment, ymin = .lower_ci, ymax = .upper_ci), 
+              alpha = 0.2, color = NA) +
+  scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+  scale_color_manual(values = gamColors) +
+  scale_fill_manual(values = gamColors) +
+  scale_linetype_manual(values = c('dashed', 'solid')) +
+  genTheme() +
+  labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Percent degredation of recalcitrant heterocyclic molecules') +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+        legend.position = 'None')
+
+
+
+# MS -- Visualization -- recalcitrant nitrogen metabolites across loadings --------
+# pdf('./darkRemin/plots/recalcitrantNitrogenUtilization.pdf', width = 15, height = 10)
+# nitrogenContaining%>%
+#   filter(treatment != 'Burned')%>%
+#   ggplot(aes(loading*1000, PercentDegraded, color = treatment)) +
+#   geom_point(size = 4) +
+#   geom_smooth(method = 'lm', linetype = 'dashed', se = FALSE, linewidth = 3) +
+#   geom_point(data = nitrogenContaining%>%
+#                filter(treatment == 'Burned'), size = 4) +
+#   geom_smooth(data = nitrogenContaining%>%
+#                 filter(treatment == 'Burned'), method = 'lm', linewidth = 3) +
+#   # facet_wrap(~superclass, scales = 'free_y') +
+#   # scale_color_manual(values = '#292F30') +
+#   scale_color_manual(values = treatmentColors) +
+#   scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+#   scale_y_continuous(limits = c(-1, 1)) +
+#   labs(y = bquote(atop('Percent of nitrogen containing', 'recalcitrant metabolites degraded')), x = bquote(Loading ~mg ~L^-1)) +
+#   genTheme() +
+#   geom_hline(yintercept = 0, size = 1, linetype = 'dashed') +
+#   theme(axis.text.x = element_text(angle = 45, hjust = 1))
+# dev.off()
+# 
+
+
+
 # #                                              16s Amplicon analysis --------
 
 # 16s - Cleaning -- minimum removal ----------------------------------------------------------------
-asvUnclean <- asvRaw%>%
-  pivot_longer(2:ncol(.), names_to = 'uniqueID', values_to = 'reads')%>%
-  left_join(asvTaxonomy%>%
-              unite(taxonomy, c('Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'Species_exact', 'ASV_ID'), remove = FALSE, sep = ';')%>%
-              select(ASV_ID, taxonomy),
-            by = 'ASV_ID')%>%
-  select(uniqueID, taxonomy, reads)%>%
-  filter(uniqueID %like% 'Py%')%>%
+otuUnclean <- otuRaw%>%
+  select(-c(confidence, sequence))%>%
+  unite(taxonomy, c('Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'Species_exact', 'ID'), sep = ';')%>%
+  pivot_longer(2:ncol(.), names_to = 'uniqueID', values_to = 'ra')%>%
+  mutate(uniqueID = ifelse(uniqueID == 'Py50R', 'Py50', uniqueID))%>%
+  filter(uniqueID %like% 'Py%',
+         !uniqueID %like% '%N')%>%
   left_join(asvMetadata, by = 'uniqueID')%>%
   separate(sampleCode, c('experiment', 'treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
   mutate(treatment = case_when(treatment == 'I' ~ 'Inorganic',
@@ -2430,22 +3225,28 @@ asvUnclean <- asvRaw%>%
                                treatment == 'U' ~ 'Unburned',
                                treatment == 'S' ~ 'Seawater'))%>%
   group_by(taxonomy)%>%
-  filter(sum(reads > 0) >= 3)%>%
-  ungroup()%>%
-  group_by(uniqueID)%>%
-  mutate(ra = reads/sum(reads))%>%
+  filter(sum(ra > 0, na.rm = TRUE) >= 3)%>%
   ungroup()
 
+# otuReRunCheck <- otuUnclean%>%
+  # filter(uniqueID %like any% c('%37%', '%45%', '%46%', '%47%', '%50%'))
 
-
-asvWdf <- asvUnclean%>%
-  select(-reads)%>%
+# otuReRunCheck%>%
+#   separate(taxonomy, c('Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'Species_exact', 'ASV_ID'))%>%
+#   group_by(uniqueID, Class, Order)%>%
+#   summarize_if(is.numeric, sum)%>%
+#   ungroup()%>%
+#   ggplot(aes(uniqueID, ra, fill = Class)) +
+#   geom_bar(stat = 'identity', position = 'stack')
+  
+asvWdf <- otuUnclean%>%
+  # select(-reads)%>%
   group_by(taxonomy, treatment, loading, replicate, timepoint)%>%
   summarize_if(is.numeric, sum, na.rm = TRUE)%>%
   ungroup()%>%
   mutate(asin = asin(sqrt(ra)))
 
-asvUnclean%>%
+otuUnclean%>%
   pull(taxonomy)%>%
   unique()%>%
   length()
@@ -2456,7 +3257,7 @@ asvTF <- asvWdf%>%
   separate(taxonomy, c('Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'Species_exact', 'ASV_ID'), 
            remove = FALSE, sep = ';')
 
-# 16s - Visualization -- asv PCoA -------------------------------------------------
+# 16s - Visualization -- otu PCoA -------------------------------------------------
 seawaterPcoa <- asvWdf%>%
   select(taxonomy, treatment, loading, replicate, timepoint, asin)%>%
   unite(sample, c('treatment', 'loading', 'replicate', 'timepoint'), sep = '_')%>%
@@ -2548,7 +3349,7 @@ asvTFPcoa$vectors%>%
   ggplot(., aes(x = Axis.1, y = Axis.2)) +
   geom_point(aes(color = color), size = 8) +
   geom_point(aes(color = treatment), size = 5) +
-  scale_color_manual(values = c(treatmentColors, fullGradient16s)) +
+  scale_color_manual(values = c(treatmentColors, fullGradient)) +
   theme(
     panel.background = element_rect(fill = "transparent"), # bg of the panel
     plot.background = element_rect(fill = "transparent", color = NA), # bg of the plot
@@ -2582,32 +3383,9 @@ microbeallPermanova <- asvWdf%>%
 microbeallPermanova%>%
   adonis2(.[5:ncol(.)] ~ treatment*timepoint, data = ., distance = 'bray')
 
-# 16s - Visualization -- weighted unifrac PCoA -------------------------------------------------
-unifracClean <- unifracRaw%>%
-  filter(SubjectID1 %like% 'Py%',
-         SubjectID2 %like% 'Py%')%>%
-  select(-c(1, Group1, Group2))
-
-unifracTail <- unifracClean%>%
-  rename(SubjectID2 = 1,
-         SubjectID1 = 2)
-
-unifracCombined <- unifracClean%>%
-  bind_rows(unifracTail)%>%
-  unique()%>%
-  pivot_wider(names_from = 'SubjectID2', values_from ='Distance')%>%
-  column_to_rownames(var = 'SubjectID1')
-  
-
-unifracCombined[is.na(unifracCombined)] <- 1
-
-unifracPcoa <- unifracCombined%>%
-  nmds()
-
-plot(unifracPcoa)
 
 
-# 16s - Visualization -- sum relative abundance ---------------------------
+# 16s - Visualization -- Class sum relative abundance ---------------------------
 microbeClass <- asvTF%>%
   group_by(Class, treatment, loading, replicate, timepoint)%>%
   mutate(Class = case_when(max(ra) < 0.05 ~ 'other',
@@ -2636,26 +3414,73 @@ microbeClass%>%
   scale_fill_manual(values = rev(wesanderson::wes_palette('Darjeeling1', 5))) +
   genTheme() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 12)) +
-  labs(y = "Relative Abundance", x = bquote(Loading ~(g ~mL^-1)))
+  labs(y = "Relative Abundance", x = bquote(Loading ~(mg ~L^-1)))
 dev.off()
 
 
-# 16s -- Visualization -- enrichmentPlot ----------------------------------
+# 16s - Stats -- Linear model Class sum relative abundance ------------------ --------
+GammaproteobacteriaStats <- asvTF%>%
+  group_by(Class, treatment, loading, replicate, timepoint)%>%
+  mutate(Class = case_when(max(ra) < 0.05 ~ 'other',
+                           is.na(Class) ~ 'other',
+                           TRUE ~ Class))%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  group_by(Class)%>%
+  filter(sum(ra) > 0)%>%
+  ungroup()%>%
+  select(-asin)%>%
+  filter(Class == 'Gammaproteobacteria',
+         loading < 0.4)%>%
+  mutate(treatment = as.factor(treatment),
+         treatment = fct_relevel(treatment, 'Control', 'Inorganic', 'Unburned'))
+
+GammaproteobacteriaStats%>%
+  ggplot(aes(treatment, ra, fill = treatment)) +
+  geom_violin() +
+  geom_point(size = 6) +
+  scale_fill_manual(values = treatmentColors) +
+  genTheme()
+  
+
+GammaproteobacteriaStats%>%
+  mutate(asin = asin(sqrt(ra)),
+         logLoading = log10(as.numeric(as.character(loading)) + 1))%>%
+  lmer(asin ~ treatment + (1|loading), data = .)%>%
+  car::Anova()
+  
+
+GammaproteobacteriaStats%>%
+  mutate(asin = asin(sqrt(ra)),
+         logLoading = log10(as.numeric(as.character(loading)) + 1))%>%
+  lmer(asin ~ treatment + (1|loading), data = .)%>%
+  emmeans(pairwise ~ treatment, adjust = "tukey")%>%
+  summary()%>%
+  as.data.frame(.$contrasts)%>%
+  filter(!is.na(p.value))%>%
+  mutate(fdr = p.adjust(p.value, method = 'BH'))
+
+
+# 16s -- Visualization -- hierarchical clustering ----------------------------------
+#Only want to look at the microbes taht have an abundance > 0.001
 microbeEnrichment <- asvTF%>%
-  # filter(taxonomy %in% sigMicrobes)%>%
-  unite(taxa, c(Kingdom, Phylum, Class, Order, Family, Genus), sep = ' ')%>%
+  unite(taxa, c(Kingdom, Phylum, Class, Order, Family, Genus, Species, ASV_ID), sep = '; ')%>%
+  # unite(taxa, c(Kingdom, Phylum, Class, Order, Family, Genus), sep = ' ')%>%
   group_by(taxa, treatment, loading, replicate)%>%
   summarize_if(is.numeric, sum, na.rm = TRUE)%>%
   ungroup()%>%
   group_by(taxa)%>%
-  filter(sum(ra) > 0)%>%
+  filter(sum(ra) > 0,
+         max(ra) > 0.001)%>%
   mutate(zscore = zscore(ra))%>%
   select(-c(ra, asin))%>%
   unite(sample, c(treatment, loading, replicate), sep = "_")%>%
   pivot_wider(names_from = 'sample', values_from = 'zscore')%>%
-  column_to_rownames(var = 'taxa')
+  column_to_rownames(var = 'taxa')%>%
+  as.matrix()
 
 microbeHCList <- microbeEnrichment%>%
+  as.data.frame()%>%
   pivot_longer(1:ncol(.), names_to = 'sample', values_to = 'zscore')%>%
   select(sample)%>%
   unique()%>%
@@ -2663,29 +3488,126 @@ microbeHCList <- microbeEnrichment%>%
   column_to_rownames(var = 'sample')%>%
   select(-c(replicate))
   
-microbeHCColors <- list(treatment = c('Control' = '#00D1FF', 'Inorganic' = '#562E5B', 'Unburned' = '#47704A', 'Burned' = '#292F30'),
-                        loading = c('0' = "#FFFFFF", '0.01' =  "#CCCCCC", '0.05' = "#666666", '0.075' =  "#333333",
-                                    '0.1' = "#262626", '0.2' = "#191919", '0.4' = "#050505", '0.5' = "#000000"))
+microbeHCColors <- list(treatment = c('Control' = '#00D1FF', 'Inorganic' = '#562E5B', 'Unburned' = '#B4D699', 'Burned' = '#292F30'),
+                        loading = c('0' = "#F5D76D", '0.01' =  "#DEBE5D", '0.05' = "#C7A54F", '0.075' =  "#B08C40",
+                                    '0.1' = "#997331", '0.2' = "#825A22", '0.4' = "#6B4113", '0.5' = "#542804"))
 
 
 
-pdf('./darkRemin/plots/16sGenusHierarchicalClustering.pdf', width = 15, height = 15)
-pheatmap::pheatmap(microbeEnrichment, color = brewer_pal(palette = "Greys")(9), clustering_method = 'ward.D2', 
-                   annotation_col = microbeHCList,
-                   annotation_colors = microbeHCColors,
-                   fontsize_row = 8,
-                     angle_col = 45)
+ht <- Heatmap(
+  microbeEnrichment,
+  col = colorRampPalette(RColorBrewer::brewer.pal(9, "Greys"))(100),
+  cluster_columns = FALSE,
+  clustering_method_rows = "ward.D2",
+  # clustering_method_columns = "ward.D2",
+  top_annotation = HeatmapAnnotation(df = microbeHCList, col = microbeHCColors),
+  row_names_gp = grid::gpar(fontsize = 12),
+  column_names_rot = 45,
+  row_names_max_width = unit(25, "cm")
+)
+
+pdf('./darkRemin/plots/16sSpeciesHierarchicalClustering.pdf', width = 25, height = 25)
+ComplexHeatmap::draw(ht,
+     heatmap_legend_side = "left",
+     annotation_legend_side = "left")
 dev.off()
 
+# 16s -- Stats -- GAM -----------------------------------------------------
+clusteredMicrobesOrder <- read_csv('~/Documents/GitHub/pyroRemins/data/darkRemin/analysis/clusteredMicrobes.csv')
+
+clusteredMicrobesShortenedList <- clusteredMicrobesOrder%>%
+  separate(taxonomy, c('Kingdom', 'Phylyum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'TaxaID'), sep = '; ')%>%
+  unite(taxa, c(Class, Order, Family, Genus, Species), sep = ' ')
+
+clusteredMicrobesJoin <- clusteredMicrobesOrder%>%
+  select(row_order, enrichment, loading_group, taxonomy, asv_hash)%>%
+  unite(taxa, c(taxonomy, asv_hash), sep = '; ')
   
-tree <- pheatmap::pheatmap(microbeEnrichment, clustering_method = 'ward.D2', 
-                   annotation_col = microbeHCList,
-                   annotation_colors = microbeHCColors,
-                   angle_col = 45)
 
-tree <- cutree(tree$tree_row, k = 3)
-
-cluster_df <- data.frame(cluster = tree)%>%
-  filter(cluster == 3)%>%
-  rownames_to_column(var = 'taxa')%>%
+clusteredMicrobes <- clusteredMicrobesOrder%>%
+  unite(taxa, c(taxonomy, asv_hash), sep = '; ')%>%
   pull(taxa)
+
+otuGAMS <- asvTF%>%
+  unite(taxa, c(Kingdom, Phylum, Class, Order, Family, Genus, Species, ASV_ID), sep = '; ')%>%
+  group_by(taxa, treatment, loading, replicate)%>%
+  summarize_if(is.numeric, sum, na.rm = TRUE)%>%
+  ungroup()%>%
+  group_by(taxa)%>%
+  filter(sum(ra) > 0,
+         max(ra) > 0.001,
+         taxa %in% clusteredMicrobes,
+         treatment != 'Control')%>%
+  mutate(loadingMg = as.numeric(as.character(loading))*1000,
+         treatment = as.factor(treatment),
+         treament = fct_relevel(treatment, 'Burned'),
+         loadingLog = log10(loadingMg + 1))%>%
+  group_by(taxa)%>%
+  nest()%>%
+  mutate(data = map(data, ~ gam(ra ~ s(loadingLog, by = treatment, k = 7) + treatment,
+                                data = .x, method = "REML")),
+         summary = map(data, ~summary(.x)),
+         diff = map(data, ~difference_smooths(.x, smooth = "s(loadingLog)", group_means = TRUE)),
+         plotDiff = map(diff, ~.x%>%
+                          filter(.level_1 != 'Inorganic')%>%
+                          mutate(loading = 10^loadingLog-1)%>%
+                          ggplot(aes(loading, .diff, color = .level_2, fill = .level_2)) +
+                          geom_hline(yintercept = 0, size = 2, linetype = 'dashed') +
+                          geom_line(size = 3) +  
+                          geom_ribbon(aes(ymin = .lower_ci, ymax = .upper_ci),alpha = 0.2, color = NA) +
+                          scale_color_manual(values = diffColors) +
+                          scale_fill_manual(values = diffColors) +
+                          genTheme() +
+                          scale_x_log10(breaks = c(10, 50, 75, 100, 200, 400, 500)) +
+                          labs(x = bquote(Loading ~(mg ~L^-1)), y = 'Relative Abundance' ) +
+                          theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 25),
+                                legend.position = 'None')))%>%
+  left_join(clusteredMicrobesJoin, by = 'taxa')%>%
+  arrange(row_order)%>%
+  separate(taxa, c('Kingdom', 'Phylyum', 'Class', 'Order', 'Family', 'Genus', 'Species', 'TaxaID'), sep = '; ')%>%
+  mutate(Species = case_when(is.na(Species) & !is.na(Genus) ~ 'sp.',
+                            TRUE ~ Species))%>%
+  unite(taxa, c(Class, Order, Family, Genus, Species), sep = ' ', remove = FALSE)%>%
+  unite(group, c(enrichment, loading_group), sep = '  ')
+  # unite(label, c(group, taxa), sep = '/n')
+         
+
+titleColors <- otuGAMS%>%
+  select(Class)%>%
+  mutate(color = case_when(Class == 'Alphaproteobacteria' ~ '#5BBCD6',
+                           Class == 'Gammaproteobacteria' ~ '#00A08A',
+                           Class == 'Bacteroidia' ~ '#F98401',
+                           Class == 'Bdellovibrionia' ~ '#F2AD00',
+                           TRUE ~ '#FF0000'))%>%
+  pull(color)
+         
+tittledPlots <- pmap(list(otuGAMS$plotDiff, otuGAMS$group, otuGAMS$taxa, titleColors), 
+                     function(plot, topLabel, label, color) {
+                       plot +
+                         ggtitle(paste0(topLabel, "\n", str_wrap(label, width = 33))) +
+                         theme(axis.text.x = element_text(size = 30),
+                               axis.text.y = element_text(size = 30),
+                               plot.title = element_text(size = 35, color = color),
+                               axis.title = element_blank())
+                     })
+
+p1 <- patchwork::wrap_plots(tittledPlots[1:20], ncol = 5)
+p2 <- patchwork::wrap_plots(tittledPlots[21:40], ncol = 5)
+p3 <- patchwork::wrap_plots(tittledPlots[41:60], ncol = 5)
+p4 <- patchwork::wrap_plots(tittledPlots[61:73], ncol = 5)
+
+png('~/Documents/GitHub/pyroRemins/data/darkRemin/plots/otuGAMDiffsPart1.png', width = 45, height = 45, units = 'in', res = 150)
+print(p1)
+dev.off()
+
+png('~/Documents/GitHub/pyroRemins/data/darkRemin/plots/otuGAMDiffsPart2.png', width = 45, height = 45, units = 'in', res = 150)
+print(p2)
+dev.off()
+
+png('~/Documents/GitHub/pyroRemins/data/darkRemin/plots/otuGAMDiffsPart3.png', width = 45, height = 45, units = 'in', res = 150)
+print(p3)
+dev.off()
+
+png('~/Documents/GitHub/pyroRemins/data/darkRemin/plots/otuGAMDiffsPart4.png', width = 45, height = 34, units = 'in', res = 150)
+print(p4)
+dev.off()
