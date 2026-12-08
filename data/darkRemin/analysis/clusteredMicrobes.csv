@@ -1,74 +1,69 @@
-row_order,enrichment,loading_group,taxonomy,asv_hash
-1,Burned,10,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NS4 marine group; NA,74b086a48ba3a814c0d857c277c220b7
-2,Burned,10,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Cryomorphaceae; NA; NA,dfee0dfd8c86415a8c8e28784f482990
-3,Burned,10,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Saccharospirillaceae; Saccharospirillum; NA,2d9cffb145b0844d07adee265e2058e8
-4,Burned,10,Archaea; Thermoplasmatota; Thermoplasmata; Marine Group II; NA; NA; NA,f66fedbf4ee8b79ae030f3db0b6af0dc
-5,Burned,10,Bacteria; Proteobacteria; Gammaproteobacteria; Enterobacterales; Colwelliaceae; Thalassotalea; NA,804b5ab6f14f5798e2e6a8660b4dd73e
-6,Burned,10,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NS4 marine group; NA,9f727038c4cead8b692b322707460d44
-7,Burned,10,Bacteria; Proteobacteria; Alphaproteobacteria; Puniceispirillales; SAR116 clade; NA; NA,cc6e9b1d0034a038409ed7774fc66dac
-8,Burned,10,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; Leisingera; methylohalidivorans,ba2e10b86dd84ffcac6b55109f7f5736
-9,Burned,10,Bacteria; Proteobacteria; Gammaproteobacteria; Nitrosococcales; Methylophagaceae; Methylophaga; NA,e9eea3b110ae3ba1b680d2dcf4903d59
-10,Burned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NA; NA,b8a5a874a00188de53bdd033791f917f
-11,Burned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NA; NA,7ff6210160abe914c0679c703db3c7ce
-12,Burned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NS5 marine group; NA,9466c5aa81ddc1d0f2f4955cf10d9424
-13,Burned,50-100,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Halieaceae; OM60(NOR5) clade; NA,1f7981f70c8dc863b019eed6d6e28011
-14,Burned,50-100,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Oceanospirillaceae; Oceanospirillum; linum,a17fcd327ab29e2a2bdfea44f88af819
-15,Burned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NA; NA,648f83620440f4d600a6ba30df0eabd0
-16,Burned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NS5 marine group; NA,96ada4c6ed8e7f78c55fcfdebc4d1f38
-17,Burned,50-100,Bacteria; Campylobacterota; Campylobacteria; Campylobacterales; Arcobacteraceae; Malaciobacter; NA,b0a6614e8c416abebb98475036c06013
-18,Burned,50-100,Bacteria; Bacteroidota; Bacteroidia; Chitinophagales; Saprospiraceae; NA; NA,36c2a6ea002e715e20e3198c6f5def2b
-19,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; Pseudooceanicola; NA,8f345641693bad0d4f8c718a6d44264c
-20,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; NA; NA,1fb9e017d2e191d46804b5f10b9a03a8
-21,Burned,>=200,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Cellvibrionaceae; Aestuariicella; NA,8e499135581b3d030446e6a65d34256a
-22,Burned,>=200,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Marinomonadaceae; Marinomonas; communis,8ec223869c46eaf52ffbf419f138910b
-23,Burned,>=200,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Nitrincolaceae; Corallomonas; stylophorae,c9716246caad1a17540470248dd58da7
-24,Burned,>=200,Bacteria; Proteobacteria; Gammaproteobacteria; Enterobacterales; Alteromonadaceae; Aestuariibacter; NA,27f8b975f616fc83f4918afb2f83a40f
-25,Burned,>=200,Bacteria; Proteobacteria; Gammaproteobacteria; Nitrosococcales; Methylophagaceae; NA; NA,c375b31688dd2735f1057df5c259e478
-26,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; NA; NA,6b4229e74bf432ac042eb6b3b533223a
-27,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; Donghicola; NA,ee4268045d4b8758cd2bb10cabbfe234
-28,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; Tropicibacter; phthalicicus,3f07eda204c40b259bfc2a2767160422
-29,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; NA; NA,055b24a8fe7d19c339268f5e3b344a85
-30,Burned,>=200,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Pseudofulvibacter; NA,4e10ea4a31bf07ba6465922601ef79b2
-31,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; NA; NA,52078b27ce0d468738ed066522e0fc1e
-32,Burned,>=200,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; NA; NA,351eb246e01347d42f2c4c505b5873a9
-33,Unburned,10,Bacteria; Proteobacteria; Alphaproteobacteria; Parvibaculales; PS1 clade; NA; NA,6c5ad2b098cab42fabe9cb4a611ddb8c
-34,Unburned,10,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Nitrincolaceae; Marinobacterium; NA,f6c257520add249668eb517a00d4a4a4
-35,Unburned,10,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Aureimarina; NA,6ba103494628aa332ce52cadbd92ea03
-36,Unburned,10,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Nitrincolaceae; Marinobacterium; NA,cf1ad42bea609b0dcd3069441826d84c
-37,Unburned,10,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; Shimia; NA,c3c32c0479bf4d183832a2e3cf235481
-38,Unburned,10,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; HIMB11; NA,7fb1cd3f2ae34c74dd67cba50467d3bf
-39,Unburned,50-100,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; NA; NA,78c5681173feda785003a1eb2b60e12f
-40,Unburned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Muricauda; NA,da60594fd9a03cff76b6b6f0857f6f62
-41,Unburned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NA; NA,e145f65c8899a0d03a558ff93fdb6d41
-42,Unburned,50-100,Bacteria; Bacteroidota; Bacteroidia; Cytophagales; Spirosomaceae; Taeseokella; NA,14e96e33cb7e78c45fca20269253a860
-43,Unburned,50-100,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Cryomorphaceae; Owenweeksia; NA,e6d479ecfa479ec0f5370dd46c44aaf2
-44,Unburned,50-100,Bacteria; Proteobacteria; Gammaproteobacteria; Enterobacterales; Pseudoalteromonadaceae; Pseudoalteromonas; luteoviolacea,1b21d2b71f96b4a59b392aee9aa1d655
-45,Unburned,50-100,Bacteria; Proteobacteria; Gammaproteobacteria; Enterobacterales; Vibrionaceae; Vibrio; fortis,346dd1e1f1d4684b1eb49c6187e51e5b
-46,Unburned,50-100,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Cellvibrionaceae; Aestuariicella; NA,92064b2677e02520cc7212e80a0fb9c8
-47,Unburned,>=200,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; NA; NA,3910a1faafabc98817f3c4ff60aa3b85
-48,Unburned,>=200,Bacteria; Bdellovibrionota; Bdellovibrionia; Bacteriovoracales; Bacteriovoracaceae; Halobacteriovorax; NA,37fdaa79cea2682c8e603b249b015372
-49,Unburned,>=200,Bacteria; Bdellovibrionota; Bdellovibrionia; Bacteriovoracales; Bacteriovoracaceae; Halobacteriovorax; NA,a3627750a8fdd337acd564bf09d65a36
-50,Unburned,>=200,Bacteria; Bdellovibrionota; Bdellovibrionia; Bacteriovoracales; Bacteriovoracaceae; Peredibacter; NA,c6d4d3feffb699b841c29aab804bf9bb
-51,Unburned,>=200,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Cryomorphaceae; NA; NA,7f08f30a97c33dddaf139d19224aaacd
-52,Unburned,>=400,Bacteria; Bdellovibrionota; Bdellovibrionia; Bacteriovoracales; Bacteriovoracaceae; Halobacteriovorax; NA,cc572864b02c0195f71ead72e2f52342
-53,Unburned,>=400,Bacteria; Proteobacteria; Gammaproteobacteria; Pseudomonadales; Cellvibrionaceae; Agaribacterium; NA,57a1d9443663e8c38dfe18047cacf9a9
-54,Unburned,>=400,Bacteria; Bdellovibrionota; Bdellovibrionia; Bacteriovoracales; Bacteriovoracaceae; Peredibacter; NA,b24bbd8abfff8e0a33a3864dfb7468f2
-55,Unburned,>=400,Bacteria; Myxococcota; NA; NA; NA; NA; NA,92c59d1be962b903c37ef71f80ddb17c
-56,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Crocinitomicaceae; Lishizhenia; tianjinensis,b6709d5ba120ccc5600856ed576add67
-57,Unburned,>=400,Bacteria; Desulfobacterota; Desulfuromonadia; Bradymonadales; NA; NA; NA,00ff1eeaa8b3295a62a6b8615b8512a8
-58,Unburned,>=400,Bacteria; Proteobacteria; Alphaproteobacteria; Rhodobacterales; Rhodobacteraceae; Pseudophaeobacter; NA,3ef9860c155e8a3a293f8d88e425588c
-59,Unburned,>=400,Bacteria; Bdellovibrionota; Bdellovibrionia; Bacteriovoracales; Bacteriovoracaceae; Halobacteriovorax; NA,e57483bfa7ebe09de2ad0a0638964861
-60,Unburned,>=400,Bacteria; Proteobacteria; Gammaproteobacteria; Enterobacterales; Alteromonadaceae; Alteromonas; mediterranea,3b5e5025d3eb814d0abf098474ba41c7
-61,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Tenacibaculum; NA,772a1717c17fec47433c1ce5369e4bdb
-62,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Gaetbulibacter; NA,4e1c918f82bc378a6e5929276d3f474a
-63,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Olleya; NA,bed4df5dd89852e1e36acc676cc57bd6
-64,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Pseudofulvibacter; geojedonensis,79b2a97200446099ee7568bcf1b8702d
-65,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Seonamhaeicola; NA,f62ca73330b3161c62aa24f2c1d388c3
-66,Unburned,>=400,Bacteria; Verrucomicrobiota; Verrucomicrobiae; Opitutales; Puniceicoccaceae; Pelagicoccus; NA,29b540acc1c7efbcd76a3b3618a38507
-67,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Aquibacter; NA,ad1411594316b7ee7ac4fbcec57355e1
-68,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Winogradskyella; NA,a810a7a0e97f48591b8223d2b5e585ab
-69,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Pustulibacterium; marinum,63efa86eef4826f31eec128048d48579
-70,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Frondibacter; aureus,3df333883c2ba146a3320b821017962f
-71,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Nonlabens; sediminis,b5701174f59ea36149f06ca465c987c1
-72,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Cryomorphaceae; NS10 marine group; NA,0151514109d5b40af5fda46c558e556e
-73,Unburned,>=400,Bacteria; Bacteroidota; Bacteroidia; Flavobacteriales; Flavobacteriaceae; Wenyingzhuangia; NA,14b1539e9cc60746ed18523c670e39ff
+row_order,taxonomy,enrichment,loading_group
+1,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;NS4 marine group;NA;74b086a48ba3a814c0d857c277c220b7,Burned,10
+2,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Cryomorphaceae;NA;NA;dfee0dfd8c86415a8c8e28784f482990,Burned,10
+3,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Saccharospirillaceae;Saccharospirillum;NA;2d9cffb145b0844d07adee265e2058e8,Burned,10
+4,Archaea;Thermoplasmatota;Thermoplasmata;Marine Group II;NA;NA;NA;f66fedbf4ee8b79ae030f3db0b6af0dc,Burned,10
+5,Bacteria;Proteobacteria;Gammaproteobacteria;Enterobacterales;Colwelliaceae;Thalassotalea;NA;804b5ab6f14f5798e2e6a8660b4dd73e,Burned,10
+6,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;NS4 marine group;NA;9f727038c4cead8b692b322707460d44,Burned,10
+7,Bacteria;Proteobacteria;Alphaproteobacteria;Puniceispirillales;SAR116 clade;NA;NA;cc6e9b1d0034a038409ed7774fc66dac,Burned,10
+8,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;Leisingera;methylohalidivorans;ba2e10b86dd84ffcac6b55109f7f5736,Burned,10
+9,Bacteria;Proteobacteria;Gammaproteobacteria;Nitrosococcales;Methylophagaceae;Methylophaga;NA;e9eea3b110ae3ba1b680d2dcf4903d59,Burned,10
+10,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;NA;NA;b8a5a874a00188de53bdd033791f917f,Burned,10
+11,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;NA;NA;7ff6210160abe914c0679c703db3c7ce,Burned,10
+12,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;NS5 marine group;NA;9466c5aa81ddc1d0f2f4955cf10d9424,Burned,10
+13,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Halieaceae;OM60(NOR5) clade;NA;1f7981f70c8dc863b019eed6d6e28011,Burned,10
+14,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;Pseudooceanicola;NA;8f345641693bad0d4f8c718a6d44264c,Burned,50-100
+15,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;NA;NA;1fb9e017d2e191d46804b5f10b9a03a8,Burned,50-100
+16,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Cellvibrionaceae;Aestuariicella;NA;8e499135581b3d030446e6a65d34256a,Burned,50-100
+17,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Marinomonadaceae;Marinomonas;communis;8ec223869c46eaf52ffbf419f138910b,Burned,50-100
+18,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Nitrincolaceae;Corallomonas;stylophorae;c9716246caad1a17540470248dd58da7,Burned,50-100
+19,Bacteria;Proteobacteria;Gammaproteobacteria;Enterobacterales;Alteromonadaceae;Aestuariibacter;NA;27f8b975f616fc83f4918afb2f83a40f,Burned,50-100
+20,Bacteria;Proteobacteria;Gammaproteobacteria;Nitrosococcales;Methylophagaceae;NA;NA;c375b31688dd2735f1057df5c259e478,Burned,50-100
+21,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;NA;NA;6b4229e74bf432ac042eb6b3b533223a,Burned,50-100
+22,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;Donghicola;NA;ee4268045d4b8758cd2bb10cabbfe234,Burned,≥200
+23,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;Tropicibacter;phthalicicus;3f07eda204c40b259bfc2a2767160422,Burned,≥200
+24,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;NA;NA;055b24a8fe7d19c339268f5e3b344a85,Burned,≥200
+25,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Pseudofulvibacter;NA;4e10ea4a31bf07ba6465922601ef79b2,Burned,≥200
+26,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;NA;NA;52078b27ce0d468738ed066522e0fc1e,Burned,≥200
+27,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;NA;NA;351eb246e01347d42f2c4c505b5873a9,Burned,≥200
+28,Bacteria;Proteobacteria;Alphaproteobacteria;Parvibaculales;PS1 clade;NA;NA;6c5ad2b098cab42fabe9cb4a611ddb8c,Unburned,10
+29,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Nitrincolaceae;Marinobacterium;NA;f6c257520add249668eb517a00d4a4a4,Unburned,10
+30,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Aureimarina;NA;6ba103494628aa332ce52cadbd92ea03,Unburned,10
+31,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Nitrincolaceae;Marinobacterium;NA;cf1ad42bea609b0dcd3069441826d84c,Unburned,10
+32,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;Shimia;NA;c3c32c0479bf4d183832a2e3cf235481,Unburned,10
+33,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;HIMB11;NA;7fb1cd3f2ae34c74dd67cba50467d3bf,Unburned,10
+34,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;NA;NA;78c5681173feda785003a1eb2b60e12f,Unburned,50-100
+35,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Muricauda;NA;da60594fd9a03cff76b6b6f0857f6f62,Unburned,50-100
+36,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;NA;NA;e145f65c8899a0d03a558ff93fdb6d41,Unburned,50-100
+37,Bacteria;Bacteroidota;Bacteroidia;Cytophagales;Spirosomaceae;Taeseokella;NA;14e96e33cb7e78c45fca20269253a860,Unburned,50-100
+38,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Cryomorphaceae;Owenweeksia;NA;e6d479ecfa479ec0f5370dd46c44aaf2,Unburned,50-100
+39,Bacteria;Proteobacteria;Gammaproteobacteria;Enterobacterales;Pseudoalteromonadaceae;Pseudoalteromonas;luteoviolacea;1b21d2b71f96b4a59b392aee9aa1d655,Unburned,50-100
+40,Bacteria;Proteobacteria;Gammaproteobacteria;Enterobacterales;Vibrionaceae;Vibrio;fortis;346dd1e1f1d4684b1eb49c6187e51e5b,Unburned,50-100
+41,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Cellvibrionaceae;Aestuariicella;NA;92064b2677e02520cc7212e80a0fb9c8,Unburned,50-100
+42,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;NA;NA;3910a1faafabc98817f3c4ff60aa3b85,Unburned,≥200
+43,Bacteria;Bdellovibrionota;Bdellovibrionia;Bacteriovoracales;Bacteriovoracaceae;Halobacteriovorax;NA;37fdaa79cea2682c8e603b249b015372,Unburned,≥200
+44,Bacteria;Bdellovibrionota;Bdellovibrionia;Bacteriovoracales;Bacteriovoracaceae;Halobacteriovorax;NA;a3627750a8fdd337acd564bf09d65a36,Unburned,≥200
+45,Bacteria;Bdellovibrionota;Bdellovibrionia;Bacteriovoracales;Bacteriovoracaceae;Peredibacter;NA;c6d4d3feffb699b841c29aab804bf9bb,Unburned,≥200
+46,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Cryomorphaceae;NA;NA;7f08f30a97c33dddaf139d19224aaacd,Unburned,≥200
+47,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Gaetbulibacter;NA;4e1c918f82bc378a6e5929276d3f474a,Unburned,≥400
+48,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Olleya;NA;bed4df5dd89852e1e36acc676cc57bd6,Unburned,≥400
+49,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Pseudofulvibacter;geojedonensis;79b2a97200446099ee7568bcf1b8702d,Unburned,≥400
+50,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Seonamhaeicola;NA;f62ca73330b3161c62aa24f2c1d388c3,Unburned,≥400
+51,Bacteria;Verrucomicrobiota;Verrucomicrobiae;Opitutales;Puniceicoccaceae;Pelagicoccus;NA;29b540acc1c7efbcd76a3b3618a38507,Unburned,≥400
+52,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Aquibacter;NA;ad1411594316b7ee7ac4fbcec57355e1,Unburned,≥400
+53,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Winogradskyella;NA;a810a7a0e97f48591b8223d2b5e585ab,Unburned,≥400
+54,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Pustulibacterium;marinum;63efa86eef4826f31eec128048d48579,Unburned,≥400
+55,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Frondibacter;aureus;3df333883c2ba146a3320b821017962f,Unburned,≥400
+56,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Nonlabens;sediminis;b5701174f59ea36149f06ca465c987c1,Unburned,≥400
+57,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Cryomorphaceae;NS10 marine group;NA;0151514109d5b40af5fda46c558e556e,Unburned,≥400
+58,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Wenyingzhuangia;NA;14b1539e9cc60746ed18523c670e39ff,Unburned,≥400
+59,Bacteria;Bdellovibrionota;Bdellovibrionia;Bacteriovoracales;Bacteriovoracaceae;Halobacteriovorax;NA;cc572864b02c0195f71ead72e2f52342,Unburned,≥500
+60,Bacteria;Proteobacteria;Gammaproteobacteria;Pseudomonadales;Cellvibrionaceae;Agaribacterium;NA;57a1d9443663e8c38dfe18047cacf9a9,Unburned,≥500
+61,Bacteria;Bdellovibrionota;Bdellovibrionia;Bacteriovoracales;Bacteriovoracaceae;Peredibacter;NA;b24bbd8abfff8e0a33a3864dfb7468f2,Unburned,≥500
+62,Bacteria;Myxococcota;NA;NA;NA;NA;NA;92c59d1be962b903c37ef71f80ddb17c,Unburned,≥500
+63,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Crocinitomicaceae;Lishizhenia;tianjinensis;b6709d5ba120ccc5600856ed576add67,Unburned,≥500
+64,Bacteria;Desulfobacterota;Desulfuromonadia;Bradymonadales;NA;NA;NA;00ff1eeaa8b3295a62a6b8615b8512a8,Unburned,≥500
+65,Bacteria;Proteobacteria;Alphaproteobacteria;Rhodobacterales;Rhodobacteraceae;Pseudophaeobacter;NA;3ef9860c155e8a3a293f8d88e425588c,Unburned,≥500
+66,Bacteria;Bdellovibrionota;Bdellovibrionia;Bacteriovoracales;Bacteriovoracaceae;Halobacteriovorax;NA;e57483bfa7ebe09de2ad0a0638964861,Unburned,≥500
+67,Bacteria;Proteobacteria;Gammaproteobacteria;Enterobacterales;Alteromonadaceae;Alteromonas;mediterranea;3b5e5025d3eb814d0abf098474ba41c7,Unburned,≥500
+68,Bacteria;Bacteroidota;Bacteroidia;Flavobacteriales;Flavobacteriaceae;Tenacibaculum;NA;772a1717c17fec47433c1ce5369e4bdb,Unburned,≥500
