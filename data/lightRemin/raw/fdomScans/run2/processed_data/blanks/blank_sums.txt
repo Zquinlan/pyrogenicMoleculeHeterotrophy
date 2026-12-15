@@ -1,2 +1,0 @@
-Group001Sample0001BEM.dat -9
-Group003Sample0001BEM.dat 9

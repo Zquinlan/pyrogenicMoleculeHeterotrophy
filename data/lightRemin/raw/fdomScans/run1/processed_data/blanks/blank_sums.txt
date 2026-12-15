@@ -1,7 +1,0 @@
-Group001Sample0001BEM.dat 2
-Group002Sample0001BEM.dat 5
-Group003Sample0001BEM.dat -7
-Group004Sample0001BEM.dat -10
-Group005Sample0001BEM.dat 7
-Group006Sample0001BEM.dat 3
-Group007Sample0001BEM.dat 0
